@@ -13,6 +13,7 @@
     "dev:web": "npm run dev -w @umurongo/web",
     "build": "npm run build -w @umurongo/web",
     "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "db:up": "docker compose up -d db",
     "db:migrate": "npm run db:migrate -w @umurongo/api",
     "db:seed": "npm run db:seed -w @umurongo/api",
@@ -20,10 +21,14 @@
     "db:start": "node scripts/pg-local.mjs start",
     "db:stop": "node scripts/pg-local.mjs stop",
     "test:e2e": "playwright test",
-    "job": "npm run job -w @umurongo/api --"
+    "job": "npm run job -w @umurongo/api --",
+    "load:test": "node scripts/load/load-test.mjs",
+    "db:backup": "node scripts/backup.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@playwright/test": "^1.65.1",
+    "autocannon": "^8.0.0",
     "concurrently": "^9.1.0",
     "dotenv": "^16.6.1",
     "tsx": "^4.23.15"

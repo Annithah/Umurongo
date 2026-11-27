@@ -45,7 +45,7 @@ export default function TicketView({ ticket, online, updatedAt, onOpenNext }: Ti
 
       <main className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-4">
         {!online && (
-          <div className="flex items-start gap-3 rounded-card border border-amber/40 bg-amber-bg p-3 text-amber" role="status">
+          <div className="flex items-start gap-3 rounded-card border border-amber/40 bg-amber-bg p-3 text-amber-ink" role="status">
             <WifiOff size={20} className="mt-0.5 shrink-0" aria-hidden />
             <p className="font-semibold">{ticket.smsEnabled ? t.ticket.offline : t.ticket.offlineNoSms}</p>
           </div>
@@ -115,7 +115,7 @@ function StatusSection({
             <div className="rounded-xl bg-sky p-3">
               <Clock size={20} className="text-navy" aria-hidden />
               {ticket.estimateMinutes === null ? (
-                <p className="mt-1 font-bold text-amber">{t.ticket.noDoctor}</p>
+                <p className="mt-1 font-bold text-amber-ink">{t.ticket.noDoctor}</p>
               ) : (
                 <>
                   <p className="mt-1 font-heading text-4xl font-black text-ink">{ticket.estimateMinutes}</p>
@@ -193,7 +193,7 @@ function StatusSection({
   if (ticket.status === 'DONE') {
     return (
       <section className="card p-5 text-center" data-state="done">
-        <CheckCircle2 size={48} className="mx-auto text-green" aria-hidden />
+        <CheckCircle2 size={48} className="mx-auto text-green-ink" aria-hidden />
         <h2 className="mt-2 text-2xl font-black text-green-ink">{t.ticket.status.DONE}</h2>
         <p className="mt-1 text-muted">{t.ticket.doneText}</p>
       </section>
@@ -233,10 +233,10 @@ function CalledOverlay({ ticket, alertsOn, onEnableAlerts, onClose }: { ticket: 
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => closeRef.current?.focus(), []);
   return (
-    <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-green p-6 text-center text-white" role="alertdialog" aria-modal="true" aria-labelledby="called-title">
+    <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-green-ink p-6 text-center text-white" role="alertdialog" aria-modal="true" aria-labelledby="called-title">
       <div className="relative">
         <span className="absolute inset-0 animate-ring rounded-full bg-white/40" aria-hidden />
-        <span className="relative flex h-20 w-20 items-center justify-center rounded-full bg-white text-green">
+        <span className="relative flex h-20 w-20 items-center justify-center rounded-full bg-white text-green-ink">
           <BellRing size={40} aria-hidden />
         </span>
       </div>
@@ -325,7 +325,7 @@ function Journey({ steps }: { steps: JourneyStep[] }) {
             {i < steps.length - 1 && <span className={`absolute left-[13px] top-7 h-[calc(100%-20px)] w-0.5 ${s.state === 'done' ? 'bg-green' : 'bg-line'}`} aria-hidden />}
             <span
               className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ${
-                s.state === 'done' ? 'border-green bg-green text-white' : s.state === 'current' ? 'border-green bg-mint' : 'border-line bg-white'
+                s.state === 'done' ? 'border-green-ink bg-green-ink text-white' : s.state === 'current' ? 'border-green bg-mint' : 'border-line bg-white'
               }`}
               aria-hidden
             >

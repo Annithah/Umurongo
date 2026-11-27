@@ -86,7 +86,7 @@ export function ReasonDialog({
           </div>
         )}
         {error && (
-          <p className="mt-3 rounded-xl bg-red-bg p-3 text-sm font-semibold text-red" role="alert">
+          <p className="mt-3 rounded-xl bg-red-bg p-3 text-sm font-semibold text-red-ink" role="alert">
             {error}
           </p>
         )}

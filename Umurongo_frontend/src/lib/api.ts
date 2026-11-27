@@ -12,7 +12,7 @@ import type {
   MyQueueView,
   Priority,
   PriorityReason,
-  PublicTicketView,
+  PublicJourneyView,
   ReceptionEntry,
   RegisterResult,
   RoomView,
@@ -133,7 +133,6 @@ export interface WalkInInput {
   language: Language;
   priority: Priority;
   priorityReason: PriorityReason;
-  note?: string;
 }
 
 export interface StaffInput {
@@ -151,7 +150,18 @@ export type DevSms = { simulated: boolean; messages: { id: string; at: string; t
 
 export const api = {
   // Public (no sign-in)
-  publicTicket: (token: string) => request<PublicTicketView>(`/public/tickets/${encodeURIComponent(token)}`, { auth: false }),
+  publicJourney: (token: string) => request<PublicJourneyView>(`/public/journeys/${encodeURIComponent(token)}`, { auth: false }),
+  /** Older ticket links: the API answers 308 to the journey route, which fetch follows. */
+  publicTicket: (token: string) => request<PublicJourneyView>(`/public/tickets/${encodeURIComponent(token)}`, { auth: false }),
+  /** The patient page /t/:token. New links carry the journey token; older printed ones a ticket token. */
+  patientPage: async (token: string): Promise<PublicJourneyView> => {
+    try {
+      return await api.publicJourney(token);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return api.publicTicket(token);
+      throw e;
+    }
+  },
   tv: (hospitalId: string) => request<TvView>(`/public/tv/${encodeURIComponent(hospitalId)}`, { auth: false }),
   hospitals: () => request<{ id: string; name: string }[]>('/public/hospitals', { auth: false }),
 
@@ -184,7 +194,7 @@ export const api = {
   callNext: () => request<MyQueueView & { called: MyQueueView['current'] }>('/me/call-next', { method: 'POST' }),
   start: () => request<MyQueueView>('/me/start', { method: 'POST' }),
   finish: () => request<MyQueueView>('/me/finish', { method: 'POST' }),
-  refer: (departmentId: string, note?: string) => request<MyQueueView>('/me/refer', { method: 'POST', body: { departmentId, note } }),
+  refer: (departmentId: string) => request<MyQueueView>('/me/refer', { method: 'POST', body: { departmentId } }),
   myNoShow: () => request<MyQueueView>('/me/no-show', { method: 'POST' }),
   myCallAgain: () => request<MyQueueView>('/me/call-again', { method: 'POST' }),
 

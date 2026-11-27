@@ -1,10 +1,13 @@
-// Umurongo data model, pilot 1. Enums are mirrored in packages/shared/src/types.ts.
+// Umurongo data model. Enums are mirrored in packages/shared/src/types.ts.
 //
 // Privacy by design:
-// - No medical data (no diagnosis, vitals or prescriptions), no National ID, no photos.
-// - A patient exists only as a ticket: a display name (first name or initials), an optional
-//   phone number for SMS, and a random link token. There are no patient accounts.
-// - Phone numbers are removed by the retention job after Hospital.retentionDays.
+// - No medical data (no diagnosis, vitals, prescriptions or clinical notes), no National ID, no photos.
+// - A patient exists only as a journey with tickets: a display name (first name or initials), an
+//   optional phone number for SMS, a journey code and a random link token. No patient accounts.
+// - The Ready Check is tick boxes only. Referral reasons are a fixed list, never free text.
+// - The phone number is on the journey, and is removed by the retention job Hospital.retentionDays
+//   after the journey closes or expires.
+// - "Hospital" is any facility (health centre or hospital); the table name stays.
 
 generator client {
   provider = "prisma-client-js"
@@ -20,6 +23,51 @@ enum StaffRole {
   CLINICIAN
   COUNTER
   HOSPITAL_ADMIN
+  SYSTEM_ADMIN
+}
+
+enum FacilityType {
+  HEALTH_CENTRE
+  DISTRICT_HOSPITAL
+  REFERRAL_HOSPITAL
+}
+
+enum JourneyStatus {
+  ACTIVE
+  REFERRED
+  CLOSED
+  EXPIRED
+}
+
+enum ReferralReason {
+  SPECIALIST_CONSULTATION
+  LAB_TEST
+  IMAGING
+  MATERNITY
+  OTHER
+}
+
+enum ReferralStatus {
+  SENT
+  ARRIVED
+  EXPIRED
+  CANCELLED
+}
+
+enum ReferralPriority {
+  NONE
+  PRIORITY
+}
+
+enum ReadyCheckItemKind {
+  ID_SHOWN
+  INSURANCE_CARD_SHOWN
+  REFERRAL_LETTER
+}
+
+enum ReadyCheckResult {
+  CONFIRMED
+  MISSING
 }
 
 enum StaffStatus {
@@ -62,6 +110,7 @@ enum PriorityReason {
 enum Channel {
   WALK_IN
   NEXT_STEP
+  REFERRAL
 }
 
 enum TicketStatus {
@@ -90,29 +139,36 @@ enum FeedbackAnswer {
 }
 
 model Hospital {
-  id                    String   @id @default(cuid())
+  id                    String           @id @default(cuid())
   name                  String
+  type                  FacilityType     @default(DISTRICT_HOSPITAL)
   district              String
   address               String
   // SMS sender ID registered with the SMS provider (max 11 characters).
-  smsSenderId           String   @default("UMURONGO")
-  feedbackSmsEnabled    Boolean  @default(true)
+  smsSenderId           String           @default("UMURONGO")
+  feedbackSmsEnabled    Boolean          @default(true)
   // Queue settings (see packages/shared queue rules).
-  defaultConsultMinutes Int      @default(12)
-  getReadyAhead         Int      @default(3)
-  graceMinutes          Int      @default(10)
-  retentionDays         Int      @default(30)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  defaultConsultMinutes Int              @default(12)
+  getReadyAhead         Int              @default(3)
+  graceMinutes          Int              @default(10)
+  retentionDays         Int              @default(30)
+  // Journeys across facilities: how a referred patient joins the queue, and how long a code stays valid.
+  referralPriority      ReferralPriority @default(NONE)
+  codeValidityDays      Int              @default(14)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
-  departments Department[]
-  rooms       Room[]
-  staff       Staff[]
-  tickets     Ticket[]
-  visits      Visit[]
-  callLogs    CallLog[]
-  auditLogs   AuditLog[]
-  smsMessages SmsMessage[]
+  departments     Department[]
+  rooms           Room[]
+  staff           Staff[]
+  tickets         Ticket[]
+  journeys        Journey[]        @relation("JourneyStart")
+  referralsOut    Referral[]       @relation("ReferralFrom")
+  referralsIn     Referral[]       @relation("ReferralTo")
+  readyCheckItems ReadyCheckItem[]
+  callLogs        CallLog[]
+  auditLogs       AuditLog[]
+  smsMessages     SmsMessage[]
 }
 
 model Department {
@@ -142,10 +198,11 @@ model Department {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  hospital Hospital @relation(fields: [hospitalId], references: [id])
-  rooms    Room[]
-  staff    Staff[]
-  tickets  Ticket[]
+  hospital    Hospital   @relation(fields: [hospitalId], references: [id])
+  rooms       Room[]
+  staff       Staff[]
+  tickets     Ticket[]
+  referralsIn Referral[]
 
   @@unique([hospitalId, code])
 }
@@ -186,41 +243,114 @@ model Staff {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  hospital        Hospital    @relation(fields: [hospitalId], references: [id])
-  department      Department? @relation(fields: [departmentId], references: [id])
-  room            Room?       @relation(fields: [roomId], references: [id])
-  assignedTickets Ticket[]    @relation("TicketStaff")
-  preferredBy     Ticket[]    @relation("TicketPreferredStaff")
+  hospital        Hospital         @relation(fields: [hospitalId], references: [id])
+  department      Department?      @relation(fields: [departmentId], references: [id])
+  room            Room?            @relation(fields: [roomId], references: [id])
+  assignedTickets Ticket[]         @relation("TicketStaff")
+  preferredBy     Ticket[]         @relation("TicketPreferredStaff")
   auditLogs       AuditLog[]
+  referralsSent   Referral[]
+  readyChecks     ReadyCheckItem[]
 }
 
-/** One person's trip through the hospital: the chain of tickets OPD -> LAB -> PHA. */
-model Visit {
+/**
+ * One patient's journey (formerly Visit): every ticket from the facility where it started, across
+ * referrals, until it is closed or expires. The code is NOT a lifelong ID: one journey only.
+ */
+model Journey {
   id                  String          @id @default(cuid())
-  hospitalId          String
+  // UMR-XXX-XXX with a check character (packages/shared journey.ts). Shown to staff and on the ticket.
+  code                String          @unique
+  // Random, unguessable token for the patient page (no login).
+  token               String          @unique
+  displayName         String // first name or initials only
+  // E.164, for SMS only. Never shown to clinicians, counters, the TV or the patient page.
+  // Removed by the retention job Hospital.retentionDays after the journey closes or expires.
+  phone               String?
+  phoneRemovedAt      DateTime?
+  language            Language        @default(RW)
+  status              JourneyStatus   @default(ACTIVE)
+  startHospitalId     String
   startedAt           DateTime        @default(now())
   finishedAt          DateTime?
+  lastActivityAt      DateTime        @default(now())
+  // lastActivityAt + Hospital.codeValidityDays.
+  expiresAt           DateTime
   feedbackRequestedAt DateTime?
   feedbackAnswer      FeedbackAnswer?
   feedbackAt          DateTime?
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
+  startHospital   Hospital         @relation("JourneyStart", fields: [startHospitalId], references: [id])
+  tickets         Ticket[]
+  referrals       Referral[]
+  readyCheckItems ReadyCheckItem[]
+
+  @@index([startHospitalId, startedAt])
+  @@index([status, expiresAt])
+}
+
+/**
+ * A referral to another facility. Inside one facility a next-step ticket is created instead.
+ */
+model Referral {
+  id             String         @id @default(cuid())
+  journeyId      String
+  fromHospitalId String
+  toHospitalId   String
+  toDepartmentId String
+  // The ticket that was being served when the referral was made.
+  fromTicketId   String?
+  reasonCategory ReferralReason
+  status         ReferralStatus @default(SENT)
+  sentAt         DateTime       @default(now())
+  arrivedAt      DateTime?
+  sentByStaffId  String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  journey      Journey    @relation(fields: [journeyId], references: [id])
+  fromHospital Hospital   @relation("ReferralFrom", fields: [fromHospitalId], references: [id])
+  toHospital   Hospital   @relation("ReferralTo", fields: [toHospitalId], references: [id])
+  toDepartment Department @relation(fields: [toDepartmentId], references: [id])
+  fromTicket   Ticket?    @relation("ReferralFromTicket", fields: [fromTicketId], references: [id])
+  sentBy       Staff      @relation(fields: [sentByStaffId], references: [id])
+  tickets      Ticket[]   @relation("TicketReferral")
+
+  @@index([toHospitalId, status])
+  @@index([journeyId])
+}
+
+/**
+ * Ready Check: tick boxes only (shown / missing). Never an ID number or a card photo.
+ */
+model ReadyCheckItem {
+  id         String             @id @default(cuid())
+  journeyId  String
+  item       ReadyCheckItemKind
+  result     ReadyCheckResult
+  // The facility and staff member who last set this item.
+  hospitalId String
+  staffId    String
+  checkedAt  DateTime           @default(now())
+
+  journey  Journey  @relation(fields: [journeyId], references: [id])
   hospital Hospital @relation(fields: [hospitalId], references: [id])
-  tickets  Ticket[]
+  staff    Staff    @relation(fields: [staffId], references: [id])
+
+  @@unique([journeyId, item])
 }
 
 model Ticket {
   id               String         @id @default(cuid())
   hospitalId       String
   departmentId     String
-  visitId          String
+  journeyId        String
   // Random, unguessable token for the patient link /t/:token (no login).
   publicToken      String         @unique
   number           String // e.g. "OPD-024"
-  displayName      String // first name or initials only
-  phone            String? // E.164, for SMS only; removed by the retention job
-  phoneRemovedAt   DateTime?
+  displayName      String // first name or initials only (the phone number is on the journey)
   language         Language       @default(RW)
   priority         Priority       @default(NORMAL)
   priorityReason   PriorityReason @default(NONE)
@@ -229,7 +359,8 @@ model Ticket {
   preferredStaffId String?
   staffId          String?
   parentTicketId   String?
-  note             String?
+  // Set on the ticket created when a referred patient arrives (for the "Referred" chip).
+  referralId       String?
   // Position inside a priority band; starts as join time in ms. Reorder swaps sortKeys.
   sortKey          Float
   // People ahead when the ticket was created (for the progress line).
@@ -248,16 +379,23 @@ model Ticket {
   staff          Staff?       @relation("TicketStaff", fields: [staffId], references: [id])
   parentTicket   Ticket?      @relation("TicketParent", fields: [parentTicketId], references: [id])
   childTickets   Ticket[]     @relation("TicketParent")
-  visit          Visit        @relation(fields: [visitId], references: [id])
+  journey        Journey      @relation(fields: [journeyId], references: [id])
+  referral       Referral?    @relation("TicketReferral", fields: [referralId], references: [id])
+  referralsMade  Referral[]   @relation("ReferralFromTicket")
   auditLogs      AuditLog[]
   smsMessages    SmsMessage[]
 
   @@index([departmentId, status])
-  @@index([visitId])
+  @@index([journeyId])
   @@index([hospitalId, joinedAt])
+  // Hot paths (Sprint 5 load test): a staff member's current patient, and live counts per hospital.
+  @@index([staffId, status])
+  @@index([hospitalId, status])
 }
 
-/** Audit log: every queue action, status change and admin change, with who and why. */
+/**
+ * Audit log: every queue action, status change and admin change, with who and why.
+ */
 model AuditLog {
   id         String   @id @default(cuid())
   hospitalId String
@@ -278,7 +416,9 @@ model AuditLog {
   @@index([ticketId])
 }
 
-/** SMS outbox. Messages are queued here and sent by the outbox worker with retries. */
+/**
+ * SMS outbox. Messages are queued here and sent by the outbox worker with retries.
+ */
 model SmsMessage {
   id                String    @id @default(cuid())
   hospitalId        String
@@ -306,18 +446,22 @@ model SmsMessage {
   @@index([to])
 }
 
-/** Inbound SMS (feedback replies). The sender number is blanked by the retention job. */
+/**
+ * Inbound SMS (feedback replies). The sender number is blanked by the retention job.
+ */
 model InboundSms {
-  id         String   @id @default(cuid())
+  id         String          @id @default(cuid())
   hospitalId String?
   from       String?
   text       String
-  visitId    String?
+  journeyId  String?
   answer     FeedbackAnswer?
-  receivedAt DateTime @default(now())
+  receivedAt DateTime        @default(now())
 }
 
-/** Feeds the waiting-room TV. Ticket numbers, rooms and staff names only. */
+/**
+ * Feeds the waiting-room TV. Ticket numbers, rooms and staff names only.
+ */
 model CallLog {
   id           String   @id @default(cuid())
   hospitalId   String
@@ -331,7 +475,9 @@ model CallLog {
   @@index([hospitalId, at])
 }
 
-/** One row per background job run (retention, daily close, SMS outbox). */
+/**
+ * One row per background job run (retention, daily close, SMS outbox).
+ */
 model JobRun {
   id         String    @id @default(cuid())
   job        String

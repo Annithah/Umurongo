@@ -1,9 +1,11 @@
 import type { RequestHandler } from 'express';
-import { isTest } from './env';
+import { env, isTest } from './env';
 
 // Small in-memory rate limiter: at most `max` requests per key per window.
 // Off in tests by default (every test request comes from one IP); a test can switch it on.
-let enabled = !isTest;
+// RATE_LIMITS=off switches it off for a load test run (time-compressed traffic from one machine).
+// It is ignored in production.
+let enabled = !isTest && !(env.NODE_ENV !== 'production' && process.env.RATE_LIMITS === 'off');
 export function setRateLimitEnabled(on: boolean) {
   enabled = on;
 }

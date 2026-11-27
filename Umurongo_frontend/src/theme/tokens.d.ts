@@ -9,7 +9,7 @@ export declare const colors: {
   line: string;
   bg: string;
   white: string;
-  amber: { DEFAULT: string; bg: string };
-  red: { DEFAULT: string; bg: string };
-  grey: { DEFAULT: string; bg: string };
+  amber: { DEFAULT: string; bg: string; ink: string };
+  red: { DEFAULT: string; bg: string; ink: string };
+  grey: { DEFAULT: string; bg: string; ink: string };
 };

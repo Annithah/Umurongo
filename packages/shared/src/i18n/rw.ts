@@ -15,6 +15,8 @@ export const rw: Messages = {
     waitMinutes: (n: number) => `hafi iminota ${n}`,
     waitNoStaff: 'nta muganga uhari ubu',
     JOINED: (v: SmsVars) => `Umurongo: Itike ${v.number}. Abantu ${v.ahead} imbere yawe, ${v.wait}. Kurikira umwanya wawe: ${v.link}`,
+    JOURNEY_STARTED: (v: SmsVars) => `Umurongo: Kode yawe ${v.code}. Itike ${v.number}, abantu ${v.ahead} imbere yawe, ${v.wait}. Kurikira: ${v.link}`,
+    REFERRED: (v: SmsVars) => `Umurongo: Woherejwe kuri ${v.hospital}, ${v.dept}. Erekana iyi kode aho bakirira: ${v.code}`,
     GET_READY: (v: SmsVars) => `Umurongo: Itegure! ${v.number}: hasigaye abantu ${v.ahead} imbere yawe. Guma hafi ya ${v.dept}.`,
     CALLED: (v: SmsVars) => `Umurongo: Igihe cyawe kirageze! ${v.number}, jya kuri ${v.room} ubu.`,
     NEXT_STEP: (v: SmsVars) => `Umurongo: Intambwe ikurikira: ${v.dept}, itike ${v.number}. Aho ujya: ${v.link}`,

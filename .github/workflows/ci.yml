@@ -1,0 +1,66 @@
+# Umurongo CI: typecheck and every unit, component and API test on each push and pull request.
+# The API tests run against a throwaway Postgres 16 service with invented seed data only.
+# Playwright end-to-end tests are not run here yet (planned with e2e:demo in Sprint 3).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: umurongo
+          POSTGRES_PASSWORD: umurongo
+          POSTGRES_DB: umurongo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U umurongo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # CI-only values for a throwaway database. Not secrets.
+      DATABASE_URL: postgresql://umurongo:umurongo@localhost:5432/umurongo_test
+      TEST_DATABASE_URL: postgresql://umurongo:umurongo@localhost:5432/umurongo_test
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      NODE_ENV: test
+      SMS_MODE: simulate
+      JOBS_ENABLED: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Prisma generate
+        run: npx prisma generate
+        working-directory: Umurongo_backend
+
+      - name: Migrate test database
+        run: npx prisma migrate deploy
+        working-directory: Umurongo_backend
+
+      - name: Typecheck (shared, api, web)
+        run: npm run typecheck
+
+      - name: Tests (shared, api, web)
+        run: npm test

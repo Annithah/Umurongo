@@ -19,7 +19,7 @@ async function signIn(browser: Browser, email: string): Promise<Page> {
 
 test.beforeEach(async ({ request }) => {
   // Fresh demo data: OPD has 4 patients waiting, so the new walk-in is OPD-024 with 4 ahead.
-  const login = await request.post(`${API}/auth/login`, { data: { email: 'admin@masaka.demo', password: 'demo1234' } });
+  const login = await request.post(`${API}/auth/login`, { data: { email: 'admin@dh.demo', password: 'demo1234' } });
   expect(login.ok()).toBe(true);
   const { token } = await login.json();
   const reset = await request.post(`${API}/dev/reset`, { headers: { Authorization: `Bearer ${token}` } });
@@ -28,7 +28,7 @@ test.beforeEach(async ({ request }) => {
 
 test('walk-in to call: reception, patient phone, doctor and TV stay in step', async ({ browser }) => {
   // 1. Reception registers Aline.
-  const reception = await signIn(browser, 'reception@masaka.demo');
+  const reception = await signIn(browser, 'reception@dh.demo');
   await expect(reception).toHaveURL(/\/staff\/reception$/);
   await reception.getByLabel('Display name').fill('Aline');
   await reception.getByLabel('Phone (optional, for SMS)').fill('0788 123 456');
@@ -53,11 +53,11 @@ test('walk-in to call: reception, patient phone, doctor and TV stay in step', as
   const tvContext = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const tv = await tvContext.newPage();
   await tv.goto('/tv');
-  await expect(tv).toHaveURL(/\/tv\/masaka$/);
+  await expect(tv).toHaveURL(/\/tv\/dh-demo$/);
   await expect(tv.getByTestId('now-calling')).toBeVisible();
 
   // 3. Dr. Uwase calls next until it is the new patient's turn. The phone updates live on the way.
-  const doctor = await signIn(browser, 'claudine@masaka.demo');
+  const doctor = await signIn(browser, 'claudine@dh.demo');
   await expect(doctor).toHaveURL(/\/staff\/my-queue$/);
   const current = doctor.getByTestId('current-number');
   for (let i = 0; i < 8; i++) {

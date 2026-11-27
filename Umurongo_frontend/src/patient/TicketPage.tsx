@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import type { PublicTicketView } from '@umurongo/shared';
+import type { PublicJourneyView } from '@umurongo/shared';
 import { ApiError, api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useLiveRefetch, useLiveState, useRooms } from '../lib/socket';
@@ -15,7 +15,7 @@ const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 const cacheKey = (token: string) => `umurongo.ticket.${token}`;
 
 /** Last known ticket, kept on this phone only (number, status, position; never a phone number). */
-function readCache(token: string): { data: PublicTicketView; at: number } | undefined {
+function readCache(token: string): { data: PublicJourneyView; at: number } | undefined {
   try {
     const raw = window.localStorage.getItem(cacheKey(token));
     return raw ? JSON.parse(raw) : undefined;
@@ -24,7 +24,7 @@ function readCache(token: string): { data: PublicTicketView; at: number } | unde
   }
 }
 
-function writeCache(token: string, data: PublicTicketView) {
+function writeCache(token: string, data: PublicJourneyView) {
   try {
     window.localStorage.setItem(cacheKey(token), JSON.stringify({ data, at: Date.now() }));
   } catch {
@@ -67,7 +67,7 @@ export default function TicketPage() {
 
   const query = useQuery({
     queryKey: ['ticket', token],
-    queryFn: () => api.publicTicket(token),
+    queryFn: () => api.patientPage(token),
     enabled: valid,
     initialData: cached?.data,
     initialDataUpdatedAt: cached?.at ?? 0,
@@ -81,8 +81,8 @@ export default function TicketPage() {
     if (query.isSuccess && query.fetchStatus === 'idle' && query.dataUpdatedAt > (cached?.at ?? 0)) writeCache(token, query.data);
   }, [query.isSuccess, query.fetchStatus, query.dataUpdatedAt, query.data, token, cached?.at]);
 
-  useRooms([valid && `ticket:${token}`, ticket && `department:${ticket.department.id}`]);
-  useLiveRefetch(['ticket:update', 'queue:update', 'staff:status', 'config:changed'], [['ticket', token]]);
+  useRooms([valid && `ticket:${token}`, ticket?.journeyToken && `journey:${ticket.journeyToken}`, ticket && `department:${ticket.department.id}`]);
+  useLiveRefetch(['ticket:update', 'journey:update', 'queue:update', 'staff:status', 'config:changed'], [['ticket', token]]);
 
   // Use the language chosen at reception, unless the patient already picked one on this phone.
   useEffect(() => {

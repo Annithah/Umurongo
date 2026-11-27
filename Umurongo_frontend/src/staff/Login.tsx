@@ -6,14 +6,17 @@ import { api, errorMessage, session } from '../lib/api';
 import { Field } from '../components/ui';
 
 const DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
+// Invented demo accounts. Health centre first: that is where the demo journey starts.
 const DEMO_ACCOUNTS = [
-  { email: 'reception@masaka.demo', label: 'Reception', name: 'Josiane Mutoni' },
-  { email: 'claudine@masaka.demo', label: 'Doctor, OPD Room 3', name: 'Dr. Claudine Uwase' },
-  { email: 'eric@masaka.demo', label: 'Doctor, OPD Room 5', name: 'Dr. Eric Habimana' },
-  { email: 'diane@masaka.demo', label: 'Laboratory', name: 'Diane Uwera' },
-  { email: 'cashier@masaka.demo', label: 'Cashier', name: 'Aimable Habineza' },
-  { email: 'samuel@masaka.demo', label: 'Pharmacy', name: 'Samuel Nkurunziza' },
-  { email: 'admin@masaka.demo', label: 'Hospital admin', name: 'Dr. Jeanne Mukamazimpaka' },
+  { email: 'reception@cs.demo', label: 'Health centre reception', name: 'Clarisse Nyirahabimana' },
+  { email: 'nurse@cs.demo', label: 'Health centre nurse', name: 'Jean Paul Hakizimana' },
+  { email: 'reception@dh.demo', label: 'Hospital reception', name: 'Josiane Mutoni' },
+  { email: 'claudine@dh.demo', label: 'Doctor, OPD Room 3', name: 'Dr. Claudine Uwase' },
+  { email: 'eric@dh.demo', label: 'Doctor, OPD Room 5', name: 'Dr. Eric Habimana' },
+  { email: 'diane@dh.demo', label: 'Laboratory', name: 'Diane Uwera' },
+  { email: 'cashier@dh.demo', label: 'Cashier', name: 'Aimable Habineza' },
+  { email: 'samuel@dh.demo', label: 'Pharmacy', name: 'Samuel Nkurunziza' },
+  { email: 'admin@dh.demo', label: 'Hospital admin', name: 'Dr. Jeanne Mukamazimpaka' },
 ];
 
 export default function Login() {

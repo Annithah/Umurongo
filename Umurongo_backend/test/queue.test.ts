@@ -13,8 +13,11 @@ describeDb('queue API', () => {
       expect(reg.ticket.phone).toBe('+250788123456');
       expect(reg.peopleAhead).toBe(4);
       expect(reg.estimateMinutes).toBe(28); // (4 + 0.6) * 12 / 2 doctors serving
-      expect(reg.patientUrl).toBe(`https://umurongo.test/t/${reg.ticket.publicToken}`);
-      const joined = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: reg.ticket.id, template: 'JOINED' } });
+      // One link for the whole journey (journey token), sent in the JOURNEY_STARTED SMS with the code.
+      const journey = await prisma.journey.findFirstOrThrow({ where: { tickets: { some: { id: reg.ticket.id } } } });
+      expect(reg.patientUrl).toBe(`https://umurongo.test/t/${journey.token}`);
+      const joined = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: reg.ticket.id, template: 'JOURNEY_STARTED' } });
+      expect(joined.body).toContain(journey.code);
       expect(joined.status).toBe('SIMULATED');
       expect(joined.body).toContain('OPD-024');
       expect(joined.body).toContain(reg.patientUrl);
@@ -22,7 +25,7 @@ describeDb('queue API', () => {
 
       // The patient page: position, estimate, what to bring, journey. No phone number.
       const token = reg.ticket.publicToken;
-      const page = await api.get(`/api/public/tickets/${token}`);
+      const page = await api.get(`/api/public/tickets/${token}`).redirects(1);
       expect(page.status).toBe(200);
       expect(page.body).toMatchObject({ number: 'OPD-024', status: 'CHECKED_IN', peopleAhead: 4, estimateMinutes: 28, progress: 0, smsEnabled: true });
       expect(page.body.department.requirementsRw.length).toBeGreaterThan(2);
@@ -40,13 +43,13 @@ describeDb('queue API', () => {
       }
       expect(order).toEqual(['OPD-022', 'OPD-020', 'OPD-021', 'OPD-023', 'OPD-024']);
 
-      const called = await api.get(`/api/public/tickets/${token}`);
+      const called = await api.get(`/api/public/tickets/${token}`).redirects(1);
       expect(called.body).toMatchObject({ status: 'CALLED', room: 'Room 3', staffName: 'Dr. Claudine Uwase', progress: 1 });
       const sms = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: reg.ticket.id, template: 'CALLED' } });
       expect(sms.body).toBe('Umurongo: Igihe cyawe kirageze! OPD-024, jya kuri Room 3 ubu.');
 
       // The TV shows the call with ticket number and room only.
-      const tv = await api.get('/api/public/tv/masaka');
+      const tv = await api.get('/api/public/tv/dh-demo');
       expect(tv.body.calls[0]).toMatchObject({ ticketNumber: 'OPD-024', room: 'Room 3' });
       expect(JSON.stringify(tv.body)).not.toMatch(PHONE_LIKE);
       expect(JSON.stringify(tv.body)).not.toContain('Aline');
@@ -57,16 +60,16 @@ describeDb('queue API', () => {
 
       // Refer to the laboratory.
       const lab = await dept('LAB');
-      const refer = await api.post('/api/me/refer').set(doctor).send({ departmentId: lab.id, note: 'Malaria test' });
+      const refer = await api.post('/api/me/refer').set(doctor).send({ departmentId: lab.id });
       expect(refer.status, JSON.stringify(refer.body)).toBe(200);
       expect(refer.body.referredTo.number).toBe('LAB-004');
       expect(refer.body.referredTo.fromNumber).toBe('OPD-024');
-      const referred = await api.get(`/api/public/tickets/${token}`);
+      const referred = await api.get(`/api/public/tickets/${token}`).redirects(1);
       expect(referred.body.status).toBe('REFERRED');
       expect(referred.body.nextTicket).toMatchObject({ number: 'LAB-004', nameEn: 'Laboratory' });
       const labToken = referred.body.nextTicket.token;
       const nextSms = await prisma.smsMessage.findFirstOrThrow({ where: { template: 'NEXT_STEP', ticket: { publicToken: labToken } } });
-      expect(nextSms.body).toContain(`/t/${labToken}`);
+      expect(nextSms.body).toContain(`/t/${journey.token}`); // the same journey link, now showing the lab
 
       // Lab, cashier and pharmacy each serve whoever is ahead, then our patient.
       async function serveUntil(who: 'lab' | 'cashier' | 'pharmacy', number: string) {
@@ -92,20 +95,20 @@ describeDb('queue API', () => {
 
       // Done: the visit is closed and the journey ends on Done.
       const last = await prisma.ticket.findFirstOrThrow({ where: { number: pharmacyNumber, status: 'DONE' } });
-      const done = await api.get(`/api/public/tickets/${last.publicToken}`);
+      const done = await api.get(`/api/public/tickets/${last.publicToken}`).redirects(1);
       expect(done.body.status).toBe('DONE');
       expect(done.body.visitFinishedAt).not.toBeNull();
       expect(done.body.journey.map((s: { state: string }) => s.state)).toEqual(['done', 'done', 'done', 'current']);
       expect(done.body.journey[2].tickets.map((t: { number: string }) => t.number)).toEqual(['LAB-004', cashierNumber, pharmacyNumber]);
 
       // A feedback SMS was sent and the visit remembers it asked.
-      const visit = await prisma.visit.findUniqueOrThrow({ where: { id: last.visitId } });
+      const visit = await prisma.journey.findUniqueOrThrow({ where: { id: last.journeyId } });
       expect(visit.feedbackRequestedAt).not.toBeNull();
       const feedback = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: last.id, template: 'FEEDBACK' } });
       expect(feedback.body).toContain('Subiza 1 = yego, 2 = oya');
 
       // Every step is in the audit log.
-      const actions = (await prisma.auditLog.findMany({ where: { ticket: { visitId: last.visitId } }, select: { action: true } })).map((a) => a.action);
+      const actions = (await prisma.auditLog.findMany({ where: { ticket: { journeyId: last.journeyId } }, select: { action: true } })).map((a) => a.action);
       expect(actions).toEqual(expect.arrayContaining(['REGISTERED', 'CALLED', 'STARTED', 'REFERRED', 'NEXT_STEP_CREATED', 'FINISHED']));
     });
   });
@@ -131,8 +134,8 @@ describeDb('queue API', () => {
       const called = await api.post('/api/me/call-next').set(await as('uwase'));
       expect(JSON.stringify(called.body)).not.toMatch(PHONE_LIKE);
 
-      expect(JSON.stringify((await api.get(`/api/public/tickets/${reg.ticket.publicToken}`)).body)).not.toMatch(PHONE_LIKE);
-      expect(JSON.stringify((await api.get('/api/public/tv/masaka')).body)).not.toMatch(PHONE_LIKE);
+      expect(JSON.stringify((await api.get(`/api/public/tickets/${reg.ticket.publicToken}`).redirects(1)).body)).not.toMatch(PHONE_LIKE);
+      expect(JSON.stringify((await api.get('/api/public/tv/dh-demo')).body)).not.toMatch(PHONE_LIKE);
     });
 
     it('keeps the patient link unguessable and validated', async () => {
@@ -141,7 +144,7 @@ describeDb('queue API', () => {
       const t = await prisma.ticket.findFirstOrThrow({ where: { number: 'OPD-020' } });
       expect(t.publicToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
       // The ticket id is not a way in.
-      expect((await api.get(`/api/public/tickets/${t.id}`)).status).toBe(400);
+      expect((await api.get(`/api/public/tickets/${t.id}`).redirects(1)).status).toBe(400);
     });
   });
 
@@ -184,7 +187,7 @@ describeDb('queue API', () => {
       setRateLimitEnabled(true);
       try {
         const codes: number[] = [];
-        for (let i = 0; i < 7; i++) codes.push((await api.post('/api/auth/login').send({ email: 'nobody@masaka.demo', password: 'wrong' })).status);
+        for (let i = 0; i < 7; i++) codes.push((await api.post('/api/auth/login').send({ email: 'nobody@dh.demo', password: 'wrong' })).status);
         expect(codes.slice(0, 5).every((c) => c === 401)).toBe(true);
         expect(codes.at(-1)).toBe(429);
       } finally {
@@ -331,7 +334,7 @@ describeDb('queue API', () => {
       const sms = await prisma.smsMessage.findFirstOrThrow({ where: { template: 'WAIT_CHANGED' } });
       expect(sms.body).toContain('nta muganga uhari ubu');
       const t = await prisma.ticket.findFirstOrThrow({ where: { number: 'OPD-020' } });
-      const page = await api.get(`/api/public/tickets/${t.publicToken}`);
+      const page = await api.get(`/api/public/tickets/${t.publicToken}`).redirects(1);
       expect(page.body.estimateMinutes).toBeNull();
       expect(page.body.staff).toEqual({ available: 0, onDuty: 3 });
 

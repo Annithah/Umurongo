@@ -7,8 +7,12 @@
 // - Phone numbers appear only in ReceptionEntry. Clinicians, counters, the TV and the
 //   patient page never receive them.
 
-export const STAFF_ROLES = ['RECEPTIONIST', 'CLINICIAN', 'COUNTER', 'HOSPITAL_ADMIN'] as const;
+export const STAFF_ROLES = ['RECEPTIONIST', 'CLINICIAN', 'COUNTER', 'HOSPITAL_ADMIN', 'SYSTEM_ADMIN'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
+
+/** Roles a hospital admin may give. SYSTEM_ADMIN (the Umurongo team) is never assigned from a facility. */
+export const FACILITY_STAFF_ROLES = ['RECEPTIONIST', 'CLINICIAN', 'COUNTER', 'HOSPITAL_ADMIN'] as const;
+export type FacilityStaffRole = (typeof FACILITY_STAFF_ROLES)[number];
 
 /** Roles that serve a queue from the "My queue" screen. */
 export const SERVING_ROLES: StaffRole[] = ['CLINICIAN', 'COUNTER'];
@@ -26,7 +30,8 @@ export type Priority = (typeof PRIORITIES)[number];
 export const PRIORITY_REASONS = ['NONE', 'PREGNANT', 'ELDERLY', 'DISABILITY', 'CHILD_UNDER_5'] as const;
 export type PriorityReason = (typeof PRIORITY_REASONS)[number];
 
-export const CHANNELS = ['WALK_IN', 'NEXT_STEP'] as const;
+/** How a ticket was created: at reception, as a next step inside the facility, or on arrival after a referral. */
+export const CHANNELS = ['WALK_IN', 'NEXT_STEP', 'REFERRAL'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 export const TICKET_STATUSES = [
@@ -48,7 +53,33 @@ export const ACTIVE_TICKET_STATUSES: TicketStatus[] = ['WAITING', 'CHECKED_IN', 
 export const LANGUAGES = ['RW', 'EN'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
-export const SMS_STATUSES = ['SIMULATED', 'QUEUED', 'SENT', 'DELIVERED', 'FAILED'] as const;
+// ─── Journeys across facilities ─────────────────────────────────────────────
+
+export const FACILITY_TYPES = ['HEALTH_CENTRE', 'DISTRICT_HOSPITAL', 'REFERRAL_HOSPITAL'] as const;
+export type FacilityType = (typeof FACILITY_TYPES)[number];
+
+export const JOURNEY_STATUSES = ['ACTIVE', 'REFERRED', 'CLOSED', 'EXPIRED'] as const;
+export type JourneyStatus = (typeof JOURNEY_STATUSES)[number];
+
+/** Why a patient is referred to another facility. A fixed list: referrals never carry free text. */
+export const REFERRAL_REASONS = ['SPECIALIST_CONSULTATION', 'LAB_TEST', 'IMAGING', 'MATERNITY', 'OTHER'] as const;
+export type ReferralReason = (typeof REFERRAL_REASONS)[number];
+
+export const REFERRAL_STATUSES = ['SENT', 'ARRIVED', 'EXPIRED', 'CANCELLED'] as const;
+export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
+
+/** Ready Check items are tick boxes only: no ID numbers, no card photos. */
+export const READY_CHECK_ITEMS = ['ID_SHOWN', 'INSURANCE_CARD_SHOWN', 'REFERRAL_LETTER'] as const;
+export type ReadyCheckItemKind = (typeof READY_CHECK_ITEMS)[number];
+
+export const READY_CHECK_RESULTS = ['CONFIRMED', 'MISSING'] as const;
+export type ReadyCheckResult = (typeof READY_CHECK_RESULTS)[number];
+
+/** Facility setting: how a referred patient joins the receiving queue. */
+export const REFERRAL_PRIORITIES = ['NONE', 'PRIORITY'] as const;
+export type ReferralPriority = (typeof REFERRAL_PRIORITIES)[number];
+
+export const SMS_STATUSES =['SIMULATED', 'QUEUED', 'SENT', 'DELIVERED', 'FAILED'] as const;
 export type SmsStatus = (typeof SMS_STATUSES)[number];
 
 export interface HealthResponse {
@@ -173,7 +204,6 @@ export interface QueueEntry {
   language: Language;
   departmentId: string;
   departmentCode: string;
-  note: string | null;
   sortKey: number;
   joinedAt: string;
   calledAt: string | null;
@@ -185,10 +215,11 @@ export interface QueueEntry {
   fromNumber: string | null;
 }
 
-/** Reception only: adds the phone number and the patient link token (for reprinting). */
+/** Reception only: adds the phone number (from the journey), the patient link token and the journey code. */
 export interface ReceptionEntry extends QueueEntry {
   phone: string | null;
   publicToken: string;
+  journeyCode: string;
 }
 
 export interface DepartmentQueue {
@@ -204,7 +235,15 @@ export interface RegisterResult {
   ticket: ReceptionEntry;
   peopleAhead: number;
   estimateMinutes: number | null;
+  /** The patient page for the whole journey (journey token). */
   patientUrl: string;
+}
+
+/** POST /api/journeys: the new journey's code and patient-page token, and its first ticket. */
+export interface StartJourneyResult extends RegisterResult {
+  code: string;
+  token: string;
+  readyCheck: ReadyCheckView;
 }
 
 export interface MyQueueView {
@@ -260,6 +299,109 @@ export interface PublicTicketView {
   smsEnabled: boolean;
   visitFinishedAt: string | null;
   serverTime: string;
+}
+
+// ─── Journeys across facilities ─────────────────────────────────────────────
+
+export interface ReadyCheckView {
+  status: 'COMPLETE' | 'INCOMPLETE';
+  missing: ReadyCheckItemKind[];
+  items: { item: ReadyCheckItemKind; result: ReadyCheckResult; checkedAt: string; atStartFacility: boolean }[];
+}
+
+/** PUT /api/journeys/:id/ready-check: what happened to each item sent. */
+export interface ReadyCheckUpdateResult {
+  changes: { item: ReadyCheckItemKind; result: ReadyCheckResult; outcome: 'UPDATED' | 'UNCHANGED' }[];
+  readyCheck: ReadyCheckView;
+}
+
+export interface FacilityRef {
+  id: string;
+  name: string;
+  type: FacilityType;
+}
+
+export interface ReferralView {
+  id: string;
+  status: ReferralStatus;
+  reasonCategory: ReferralReason;
+  from: FacilityRef;
+  to: FacilityRef;
+  toDepartment: { id: string; code: string; nameEn: string; nameRw: string; locationEn: string; locationRw: string };
+  sentAt: string;
+  arrivedAt: string | null;
+}
+
+/** One ticket of a journey, at any facility. Ticket number and place only, no clinical data. */
+export interface JourneyTimelineEntry {
+  hospitalId: string;
+  hospitalName: string;
+  number: string;
+  departmentCode: string;
+  kind: DepartmentKind;
+  nameEn: string;
+  nameRw: string;
+  channel: Channel;
+  status: TicketStatus;
+  joinedAt: string;
+  finishedAt: string | null;
+}
+
+/** GET /api/journeys/lookup: what reception sees after typing or scanning a code. Never a phone number. */
+export interface JourneyLookupView {
+  id: string;
+  code: string;
+  displayName: string;
+  language: Language;
+  status: JourneyStatus;
+  startedAt: string;
+  expiresAt: string;
+  startFacility: FacilityRef;
+  /** True when the journey started at the facility of the staff member asking. */
+  atStartFacility: boolean;
+  /** The latest referral to the facility asking, if any. */
+  referral: ReferralView | null;
+  /** True when reception can press "Arrived": a SENT referral to this facility and the journey is open. */
+  canArrive: boolean;
+  readyCheck: ReadyCheckView;
+  timeline: JourneyTimelineEntry[];
+}
+
+/** One row of "Expected referrals today". */
+export interface IncomingReferral {
+  referral: ReferralView;
+  journeyId: string;
+  code: string;
+  displayName: string;
+  journeyStatus: JourneyStatus;
+  readyCheck: ReadyCheckView;
+  /** The ticket created at this facility when the patient arrived. */
+  arrivalTicketNumber: string | null;
+}
+
+/** POST /api/journeys/:id/arrive. */
+export interface ArriveResult {
+  referral: ReferralView;
+  ticket: ReceptionEntry;
+  peopleAhead: number;
+  estimateMinutes: number | null;
+}
+
+/**
+ * The patient page (public, by journey token): the ticket view of the journey's current ticket,
+ * plus the journey across facilities. Never a phone number or a full name.
+ */
+export interface PublicJourneyView extends PublicTicketView {
+  journeyToken: string;
+  code: string;
+  journeyStatus: JourneyStatus;
+  /** Facilities in the order the journey visited them. */
+  facilities: FacilityRef[];
+  timeline: JourneyTimelineEntry[];
+  /** The latest referral to another facility (the "Referred" card), if any. */
+  referral: ReferralView | null;
+  readyCheck: ReadyCheckView;
+  expiresAt: string;
 }
 
 // ─── Waiting-room TV ────────────────────────────────────────────────────────

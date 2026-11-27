@@ -67,7 +67,7 @@ const MENU: Item[] = [
   { to: 'admin/audit', label: 'Audit log', icon: History, roles: A, group: 'admin' },
 ];
 
-const HOME: Record<StaffRole, string> = { RECEPTIONIST: 'reception', CLINICIAN: 'my-queue', COUNTER: 'my-queue', HOSPITAL_ADMIN: 'analytics' };
+const HOME: Record<StaffRole, string> = { RECEPTIONIST: 'reception', CLINICIAN: 'my-queue', COUNTER: 'my-queue', HOSPITAL_ADMIN: 'analytics', SYSTEM_ADMIN: 'team' }; // SYSTEM_ADMIN gets its facilities screen in checkpoint C
 
 export default function StaffApp() {
   const token = useSession();
@@ -117,7 +117,7 @@ function Shell({ me }: { me: StaffMe }) {
         .map((m) => (
           <NavItem key={m.to} item={m} onClick={() => setNavOpen(false)} />
         ))}
-      {menu.some((m) => m.group === 'admin') && <p className="mt-5 px-3 text-xs font-bold uppercase tracking-wider text-white/50">Administration</p>}
+      {menu.some((m) => m.group === 'admin') && <p className="mt-5 px-3 text-xs font-bold uppercase tracking-wider text-white/70">Administration</p>}
       {menu
         .filter((m) => m.group === 'admin')
         .map((m) => (
@@ -143,7 +143,7 @@ function Shell({ me }: { me: StaffMe }) {
           <div className="flex w-72 flex-col bg-navy-dark text-white">
             <div className="flex items-center justify-between pr-3">
               <Brand />
-              <button className="rounded-lg p-2 hover:bg-white/10" onClick={() => setNavOpen(false)} aria-label="Close menu">
+              <button className="inline-flex h-touch w-touch items-center justify-center rounded-lg hover:bg-white/10" onClick={() => setNavOpen(false)} aria-label="Close menu">
                 <X size={22} />
               </button>
             </div>
@@ -156,7 +156,7 @@ function Shell({ me }: { me: StaffMe }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-line bg-white px-4 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <button className="rounded-lg p-2 text-navy hover:bg-sky lg:hidden" onClick={() => setNavOpen(true)} aria-label="Open menu">
+            <button className="inline-flex h-touch w-touch items-center justify-center rounded-lg text-navy hover:bg-sky lg:hidden" onClick={() => setNavOpen(true)} aria-label="Open menu">
               <Menu size={22} />
             </button>
             <div className="min-w-0">

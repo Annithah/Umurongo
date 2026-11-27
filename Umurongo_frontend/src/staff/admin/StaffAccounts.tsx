@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Pencil, UserPlus } from 'lucide-react';
-import { STAFF_ROLES, type StaffAdminView, type StaffMe } from '@umurongo/shared';
+import { FACILITY_STAFF_ROLES, type StaffAdminView, type StaffMe } from '@umurongo/shared';
 import { api, errorMessage, type StaffInput } from '../../lib/api';
 import { clock, shortDate } from '../../lib/format';
 import { Dialog, ErrorState, Field, Spinner, useToast } from '../../components/ui';
@@ -124,7 +124,7 @@ function StaffDialog({ id, initial, isSelf, onClose, onInvite }: { id?: string; 
           </Field>
           <Field label="Role" id="s-role">
             <select id="s-role" className="input" value={s.role} onChange={(e) => set('role', e.target.value as StaffInput['role'])} disabled={isSelf}>
-              {STAFF_ROLES.map((r) => (
+              {FACILITY_STAFF_ROLES.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>

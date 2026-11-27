@@ -17,13 +17,20 @@ It works beside e-Ubuzima and **never stores medical data**. Pilot 1 stores no N
 
 | Email | Role | Lands on |
 |---|---|---|
-| reception@masaka.demo | Reception (Josiane Mutoni) | Reception desk |
-| claudine@masaka.demo | Clinician, OPD Room 3 | My queue |
-| eric@masaka.demo | Clinician, OPD Room 5 | My queue |
-| diane@masaka.demo | Counter: Laboratory | My queue |
-| cashier@masaka.demo | Counter: Cashier | My queue |
-| samuel@masaka.demo | Counter: Pharmacy | My queue |
-| admin@masaka.demo | Hospital admin | Analytics |
+| reception@dh.demo | Reception (Josiane Mutoni) | Reception desk |
+| claudine@dh.demo | Clinician, OPD Room 3 | My queue |
+| eric@dh.demo | Clinician, OPD Room 5 | My queue |
+| diane@dh.demo | Counter: Laboratory | My queue |
+| cashier@dh.demo | Counter: Cashier | My queue |
+| samuel@dh.demo | Counter: Pharmacy | My queue |
+| admin@dh.demo | Hospital admin | Analytics |
+| reception@cs.demo | Centre de Sante Demo: Reception (Clarisse Nyirahabimana) | Reception desk |
+| nurse@cs.demo | Centre de Sante Demo: Nurse, Consultation room 1 | My queue |
+| odette@cs.demo | Centre de Sante Demo: Nurse, Consultation room 2 | My queue |
+| admin@cs.demo | Centre de Sante Demo: Health centre admin | Analytics |
+
+The `@dh.demo` accounts belong to District Hospital Demo. `npm run db:seed` prints the journey code
+of the referral that is on its way from the health centre to the hospital.
 
 ## Run it locally
 
@@ -34,7 +41,7 @@ npm install
 cp Umurongo_backend/.env.example Umurongo_backend/.env     # then set DATABASE_URL, TEST_DATABASE_URL, JWT_SECRET
 cp Umurongo_frontend/.env.example Umurongo_frontend/.env
 npm run db:migrate                                            # creates the tables
-npm run db:seed                                               # Masaka Hospital + 29 days of invented history
+npm run db:seed                                               # District Hospital Demo + 29 days of invented history
 npm run dev                                                   # API on :4000, web on :5173
 ```
 
@@ -49,7 +56,9 @@ A phone on the same Wi-Fi can open `http://<your-computer-ip>:5173`.
 
 ```bash
 npm test             # shared rules, API (Supertest, real database), web components (Vitest + Testing Library)
-npm run test:e2e     # Playwright: reception -> patient phone -> doctor -> TV (first time: npx playwright install chromium)
+npm run test:e2e     # Playwright: reception -> patient phone -> doctor -> TV, and an accessibility scan of every screen (axe, WCAG 2.1 AA, 44 px targets)
+npm run load:test    # 200 patient pages, 20 staff, 3 TVs, crash and reconnect (see PERFORMANCE.md)
+npm run db:backup -- --verify   # pg_dump with rotation (see RUNBOOK.md)
 ```
 
 The API and end-to-end tests re-seed the database in `TEST_DATABASE_URL`. If no database is reachable
@@ -97,4 +106,5 @@ every screen refetches, and the TV announces a call it missed only if it is rece
   and per account; every queue action and admin change is in the audit log with who and why.
 - All demo data is invented.
 
-Deployment: see [DEPLOY.md](DEPLOY.md).
+Deployment: see [DEPLOY.md](DEPLOY.md). Operations, backups and restore: [RUNBOOK.md](RUNBOOK.md).
+Security review: [SECURITY.md](SECURITY.md). Load test and capacity: [PERFORMANCE.md](PERFORMANCE.md).

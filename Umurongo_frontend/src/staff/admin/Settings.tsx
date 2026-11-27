@@ -65,7 +65,7 @@ export default function SettingsPage() {
 
         <section className="card grid gap-4 p-5 sm:grid-cols-3">
           <h2 className="text-lg font-black text-navy sm:col-span-3">Privacy</h2>
-          <Field label="Delete phone numbers after (days)" id="p-ret" help="The retention job removes phone numbers from tickets and SMS after this many days.">
+          <Field label="Delete phone numbers after (days)" id="p-ret" help="The retention job removes a phone number this many days after the journey closes or expires.">
             <input id="p-ret" type="number" min={1} max={365} className="input" value={f.retentionDays} onChange={num('retentionDays')} />
           </Field>
         </section>

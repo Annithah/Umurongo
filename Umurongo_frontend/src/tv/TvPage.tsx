@@ -91,7 +91,7 @@ export default function TvPage() {
             </div>
           </div>
           <div className="flex items-center gap-8">
-            <span className={`flex items-center gap-3 rounded-full px-5 py-2 text-2xl font-bold ${live && !isError ? 'bg-white/15' : 'bg-amber-bg text-amber'}`} role="status">
+            <span className={`flex items-center gap-3 rounded-full px-5 py-2 text-2xl font-bold ${live && !isError ? 'bg-white/15' : 'bg-amber-bg text-amber-ink'}`} role="status">
               <span className={`h-4 w-4 rounded-full ${live && !isError ? 'bg-green' : 'bg-amber'}`} aria-hidden />
               {live && !isError ? `${rw.tv.live} · ${en.tv.live}` : `${rw.tv.reconnecting} · ${en.tv.reconnecting}`}
             </span>

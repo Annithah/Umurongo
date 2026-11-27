@@ -177,13 +177,13 @@ function RegisterForm({ departments, onDone }: { departments: DepartmentSummary[
         <div>
           <Choices<PriorityReason> label="Why priority?" value={reason} onChange={setReason} columns={4} options={REASONS.map((r) => ({ value: r, label: PRIORITY_REASON_LABEL[r] }))} />
           {reasonError && (
-            <p className="mt-1 text-sm font-semibold text-red" role="alert">
+            <p className="mt-1 text-sm font-semibold text-red-ink" role="alert">
               {reasonError}
             </p>
           )}
         </div>
       )}
-      {priority === 'EMERGENCY' && <p className="rounded-xl bg-red-bg p-3 font-semibold text-red">Emergency goes to the front of the line. Tell the doctor now if needed.</p>}
+      {priority === 'EMERGENCY' && <p className="rounded-xl bg-red-bg p-3 font-semibold text-red-ink">Emergency goes to the front of the line. Tell the doctor now if needed.</p>}
 
       <div className="flex justify-end">
         <button type="submit" className="btn-primary min-w-[200px] text-lg" disabled={register.isPending}>
@@ -274,7 +274,7 @@ function DepartmentsAtAGlance({ departments }: { departments: DepartmentSummary[
     <section className="card p-5">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-black text-navy">Departments now</h2>
-        <Link to="/staff/queue" className="text-sm font-bold text-navy underline">
+        <Link to="/staff/queue" className="-mr-2 inline-flex min-h-touch items-center rounded-lg px-2 text-sm font-bold text-navy underline hover:bg-sky">
           Queue board
         </Link>
       </div>

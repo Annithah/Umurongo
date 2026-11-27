@@ -59,7 +59,7 @@ export default function Analytics() {
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="flex rounded-xl border border-line bg-white p-1" role="radiogroup" aria-label="Period">
           {RANGES.map((r) => (
-            <button key={r.key} role="radio" aria-checked={range === r.key} className={`min-h-[38px] rounded-lg px-4 font-bold ${range === r.key ? 'bg-navy text-white' : 'text-navy hover:bg-sky'}`} onClick={() => setRange(r.key)}>
+            <button key={r.key} role="radio" aria-checked={range === r.key} className={`min-h-touch rounded-lg px-4 font-bold ${range === r.key ? 'bg-navy text-white' : 'text-navy hover:bg-sky'}`} onClick={() => setRange(r.key)}>
               {r.label}
             </button>
           ))}

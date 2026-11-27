@@ -1,5 +1,5 @@
 // Small shared UI pieces: dialog, toasts, live indicator, loading / empty / error states.
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
 import { useLiveState } from '../lib/socket';
@@ -22,10 +22,32 @@ export function Dialog({
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Focus moves into the dialog, Tab stays inside it, and focus returns to the opener on close.
+    const opener = document.activeElement as HTMLElement | null;
+    const focusables = () =>
+      [...(ref.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])];
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return onClose();
+      if (e.key !== 'Tab') return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener('keydown', onKey);
-    ref.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
-    return () => window.removeEventListener('keydown', onKey);
+    // The first field, or else the first button that is not the close button.
+    (ref.current?.querySelector<HTMLElement>('input, select, textarea') ?? focusables().find((el) => el.getAttribute('aria-label') !== 'Close') ?? focusables()[0])?.focus();
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (opener && document.contains(opener)) opener.focus();
+    };
   }, [open, onClose]);
   if (!open) return null;
   return (
@@ -40,7 +62,7 @@ export function Dialog({
       >
         <div className="mb-3 flex items-start justify-between gap-3">
           <h2 className="text-xl font-black text-navy">{title}</h2>
-          <button className="-m-2 rounded-lg p-2 text-muted hover:bg-sky" onClick={onClose} aria-label="Close">
+          <button className="-m-2 inline-flex h-touch w-touch shrink-0 items-center justify-center rounded-lg text-muted hover:bg-sky" onClick={onClose} aria-label="Close">
             <X size={20} />
           </button>
         </div>
@@ -106,7 +128,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 4500);
   }, []);
   const icons = { success: CheckCircle2, error: AlertTriangle, info: Info };
-  const styles = { success: 'border-green bg-mint text-green-ink', error: 'border-red bg-red-bg text-red', info: 'border-navy/30 bg-sky text-navy' };
+  const styles = { success: 'border-green bg-mint text-green-ink', error: 'border-red bg-red-bg text-red-ink', info: 'border-navy/30 bg-sky text-navy' };
   return (
     <ToastContext.Provider value={show}>
       {children}
@@ -134,7 +156,7 @@ export function LiveBadge({ liveLabel = 'Live', offLabel = 'Reconnecting...', da
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
-        live ? (dark ? 'bg-white/15 text-white' : 'bg-mint text-green-ink') : 'bg-amber-bg text-amber'
+        live ? (dark ? 'bg-white/15 text-white' : 'bg-mint text-green-ink') : 'bg-amber-bg text-amber-ink'
       }`}
       role="status"
     >
@@ -158,7 +180,7 @@ export function Spinner({ label }: { label?: string }) {
 export function ErrorState({ text, onRetry, retryLabel = 'Try again' }: { text: string; onRetry?: () => void; retryLabel?: string }) {
   return (
     <div className="card flex flex-col items-center gap-3 p-6 text-center">
-      <AlertTriangle className="text-red" size={28} />
+      <AlertTriangle className="text-red-ink" size={28} />
       <p className="text-muted">{text}</p>
       {onRetry && (
         <button className="btn-secondary" onClick={onRetry}>
@@ -183,14 +205,23 @@ export function EmptyState({ icon, text, children }: { icon?: ReactNode; text: s
 
 /** Label + control + help or error text, wired for screen readers. */
 export function Field({ label, id, error, help, children }: { label: string; id: string; error?: string | null; help?: ReactNode; children: ReactNode }) {
+  // The control is described by its error or help text and marked invalid on error, unless it says otherwise.
+  const describedBy = error ? `${id}-error` : help ? `${id}-help` : undefined;
+  const control =
+    isValidElement(children) && describedBy
+      ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+          'aria-describedby': (children.props as Record<string, unknown>)['aria-describedby'] ?? describedBy,
+          'aria-invalid': (children.props as Record<string, unknown>)['aria-invalid'] ?? (error ? true : undefined),
+        })
+      : children;
   return (
     <div>
       <label htmlFor={id} className="label">
         {label}
       </label>
-      {children}
+      {control}
       {error ? (
-        <p id={`${id}-error`} className="mt-1 text-sm font-semibold text-red" role="alert">
+        <p id={`${id}-error`} className="mt-1 text-sm font-semibold text-red-ink" role="alert">
           {error}
         </p>
       ) : help ? (

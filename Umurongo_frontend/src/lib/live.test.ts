@@ -30,13 +30,13 @@ describe('LiveConnection', () => {
   it('joins rooms when it connects and again after every reconnect', () => {
     const s = new FakeSocket();
     const live = new LiveConnection(s);
-    live.join(['tv:masaka']);
+    live.join(['tv:dh-demo']);
     expect(s.joins()).toEqual([]); // not connected yet: nothing sent
     s.fire('connect');
-    expect(s.joins()).toEqual([['tv:masaka']]);
+    expect(s.joins()).toEqual([['tv:dh-demo']]);
     s.fire('disconnect');
     s.fire('connect');
-    expect(s.joins()).toEqual([['tv:masaka'], ['tv:masaka']]);
+    expect(s.joins()).toEqual([['tv:dh-demo'], ['tv:dh-demo']]);
   });
 
   it('shows Reconnecting while down and Live when back', () => {

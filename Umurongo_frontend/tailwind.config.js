@@ -18,8 +18,10 @@ export default {
         'ticket-tv': ['10rem', { lineHeight: '1', letterSpacing: '-0.03em' }],
       },
       borderRadius: { card: '16px' },
+      // 44 px touch targets in px, not rem: the root font size is 15 px, so h-11 would be 41 px.
       minHeight: { touch: '44px' },
       minWidth: { touch: '44px' },
+      spacing: { touch: '44px' },
       keyframes: {
         fadein: { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'none' } },
         callflash: {

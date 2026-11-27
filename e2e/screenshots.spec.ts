@@ -24,10 +24,10 @@ async function staff(browser: Browser, email: string, path: string, name: string
 
 test('screens', async ({ browser, request }) => {
   test.setTimeout(300_000);
-  const { token } = await (await request.post(`${API}/auth/login`, { data: { email: 'admin@masaka.demo', password: 'demo1234' } })).json();
+  const { token } = await (await request.post(`${API}/auth/login`, { data: { email: 'admin@dh.demo', password: 'demo1234' } })).json();
   await request.post(`${API}/dev/reset`, { headers: { Authorization: `Bearer ${token}` } });
 
-  const reception = await staff(browser, 'reception@masaka.demo', '/staff/reception', 'staff-reception');
+  const reception = await staff(browser, 'reception@dh.demo', '/staff/reception', 'staff-reception');
   await reception.getByLabel('Display name').fill('Aline');
   await reception.getByLabel('Phone (optional, for SMS)').fill('0788 123 456');
   await reception.getByRole('button', { name: 'Register', exact: true }).click();
@@ -35,14 +35,14 @@ test('screens', async ({ browser, request }) => {
   await reception.screenshot({ path: `${dir}/staff-reception-result.png`, fullPage: true });
   const patientUrl = new URL((await reception.getByRole('link', { name: 'Open patient page' }).getAttribute('href'))!).pathname;
 
-  await staff(browser, 'reception@masaka.demo', '/staff/queue', 'staff-queue-board');
-  await staff(browser, 'reception@masaka.demo', '/staff/team', 'staff-team');
-  const doctor = await staff(browser, 'claudine@masaka.demo', '/staff/my-queue', 'staff-my-queue');
+  await staff(browser, 'reception@dh.demo', '/staff/queue', 'staff-queue-board');
+  await staff(browser, 'reception@dh.demo', '/staff/team', 'staff-team');
+  const doctor = await staff(browser, 'claudine@dh.demo', '/staff/my-queue', 'staff-my-queue');
   await doctor.getByRole('button', { name: /call next/i }).click();
   await expect(doctor.getByTestId('current-number')).toBeVisible();
   await doctor.screenshot({ path: `${dir}/staff-my-queue-called.png`, fullPage: true });
-  await staff(browser, 'admin@masaka.demo', '/staff/analytics', 'staff-analytics');
-  await staff(browser, 'admin@masaka.demo', '/staff/admin/sms-templates', 'staff-sms-templates');
+  await staff(browser, 'admin@dh.demo', '/staff/analytics', 'staff-analytics');
+  await staff(browser, 'admin@dh.demo', '/staff/admin/sms-templates', 'staff-sms-templates');
 
   const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const phone = await phoneCtx.newPage();
@@ -53,7 +53,7 @@ test('screens', async ({ browser, request }) => {
 
   const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const tv = await tvCtx.newPage();
-  await tv.goto('/tv/masaka');
+  await tv.goto('/tv/dh-demo');
   await expect(tv.getByTestId('now-calling')).toBeVisible();
   await tv.waitForTimeout(3000);
   await tv.screenshot({ path: `${dir}/tv.png` });

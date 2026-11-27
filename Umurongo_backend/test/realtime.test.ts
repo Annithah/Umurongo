@@ -14,13 +14,13 @@ describe('room rules', () => {
   it('lets anyone follow a ticket, a department line or a TV', () => {
     expect(canJoin(`ticket:${token}`, null)).toBe(true);
     expect(canJoin('department:dept-opd', null)).toBe(true);
-    expect(canJoin('tv:masaka', null)).toBe(true);
+    expect(canJoin('tv:dh-demo', null)).toBe(true);
   });
 
   it('keeps the staff room for staff of that hospital', () => {
-    expect(canJoin('hospital:masaka', null)).toBe(false);
-    expect(canJoin('hospital:masaka', 'other-hospital')).toBe(false);
-    expect(canJoin('hospital:masaka', 'masaka')).toBe(true);
+    expect(canJoin('hospital:dh-demo', null)).toBe(false);
+    expect(canJoin('hospital:dh-demo', 'other-hospital')).toBe(false);
+    expect(canJoin('hospital:dh-demo', 'dh-demo')).toBe(true);
   });
 
   it('rejects malformed rooms', () => {
@@ -68,10 +68,10 @@ describeDb('live events', () => {
 
   it('sends call:new to the TV and ticket:update to the patient, without personal data', async () => {
     const t = await prisma.ticket.findFirstOrThrow({ where: { number: 'OPD-022' } });
-    const tv = await client(['tv:masaka']);
+    const tv = await client(['tv:dh-demo']);
     const patient = await client([`ticket:${t.publicToken}`, `department:${t.departmentId}`]);
-    const anonymousStaffRoom = await client(['hospital:masaka']);
-    const reception = await client(['hospital:masaka'], signStaff({ id: 'staff-mutoni', role: 'RECEPTIONIST', hospitalId: 'masaka' }));
+    const anonymousStaffRoom = await client(['hospital:dh-demo']);
+    const reception = await client(['hospital:dh-demo'], signStaff({ id: 'staff-mutoni', role: 'RECEPTIONIST', hospitalId: 'dh-demo' }));
 
     let leaked = false;
     anonymousStaffRoom.on('ticket:update', () => (leaked = true));
@@ -93,7 +93,7 @@ describeDb('live events', () => {
   });
 
   it('sends staff:status to the TV when a doctor goes on break', async () => {
-    const tv = await client(['tv:masaka']);
+    const tv = await client(['tv:dh-demo']);
     const event = next<{ staffId: string; status: string }>(tv, 'staff:status');
     await request(httpServer).patch('/api/staff/staff-habimana/status').set(await as('reception')).send({ status: 'ON_BREAK' });
     expect(await event).toEqual({ staffId: 'staff-habimana', status: 'ON_BREAK' });

@@ -10,7 +10,7 @@ import { PageHeader, useAction } from '../common';
 const JOBS = [
   { name: 'sms-outbox', label: 'SMS outbox', text: 'Sends queued SMS and retries failures (every 15 seconds). Does nothing in simulation mode.' },
   { name: 'daily-close', label: 'Daily close', text: 'At closing time, closes waiting tickets and sends the next opening time (checked every minute).' },
-  { name: 'retention', label: 'Data retention', text: 'Removes phone numbers older than the retention period from tickets and SMS (every hour).' },
+  { name: 'retention', label: 'Data retention', text: 'Removes phone numbers from journeys that closed or expired more than the retention period ago, and from old SMS (every hour).' },
 ];
 
 export default function Jobs() {

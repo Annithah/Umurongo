@@ -38,7 +38,7 @@
   }
   /* Orange: the ONE main action of a screen (Register, Call next). */
   .btn-primary {
-    @apply btn bg-orange text-white hover:brightness-95 active:brightness-90;
+    @apply btn bg-orange text-ink hover:brightness-95 active:brightness-90; /* ink on orange 5.3:1 */
   }
   .btn-secondary {
     @apply btn border border-line bg-white text-navy hover:bg-sky;
@@ -50,13 +50,13 @@
     @apply btn border border-red/30 bg-white text-red hover:bg-red-bg;
   }
   .btn-sm {
-    @apply min-h-[36px] rounded-lg px-3 text-sm;
+    @apply min-h-touch rounded-lg px-3 text-sm; /* still a 44 px target */
   }
   .ticket-number {
-    @apply font-heading font-black tabular-nums tracking-tight text-green;
+    @apply font-heading font-black tabular-nums tracking-tight text-green-ink; /* brand green on white is 2.6:1 */
   }
   .input {
-    @apply min-h-touch w-full rounded-xl border border-line bg-white px-3 text-[15px] outline-none transition focus:border-navy focus:ring-2 focus:ring-sky;
+    @apply min-h-touch w-full rounded-xl border border-line bg-white px-3 text-[15px] outline-none transition focus:border-navy focus:ring-2 focus:ring-navy/80;
   }
   .input[aria-invalid='true'] {
     @apply border-red;

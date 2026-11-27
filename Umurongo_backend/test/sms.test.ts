@@ -23,18 +23,18 @@ describe("Africa's Talking provider", () => {
 
   it('sends a form with the API key and sender ID', async () => {
     const f = fakeFetch([() => ok]);
-    const p = africasTalkingProvider({ username: 'masaka', apiKey: 'secret-key', fetch: f.fetch });
-    const r = await p.send({ to: '+250788123456', body: 'Umurongo: test', senderId: 'MASAKA HOSP' });
+    const p = africasTalkingProvider({ username: 'umurongo-demo', apiKey: 'secret-key', fetch: f.fetch });
+    const r = await p.send({ to: '+250788123456', body: 'Umurongo: test', senderId: 'UMURONGO DH' });
     expect(r).toEqual({ ok: true, retryable: false, providerMessageId: 'ATXid_1' });
     expect(f.calls[0].url).toBe('https://api.africastalking.com/version1/messaging');
     expect(f.calls[0].headers.apiKey).toBe('secret-key');
     const form = new URLSearchParams(f.calls[0].body);
-    expect(Object.fromEntries(form)).toEqual({ username: 'masaka', to: '+250788123456', message: 'Umurongo: test', from: 'MASAKA HOSP' });
+    expect(Object.fromEntries(form)).toEqual({ username: 'umurongo-demo', to: '+250788123456', message: 'Umurongo: test', from: 'UMURONGO DH' });
   });
 
   it('uses the sandbox URL without a sender ID', async () => {
     const f = fakeFetch([() => ok]);
-    await africasTalkingProvider({ username: 'sandbox', apiKey: 'k', sandbox: true, fetch: f.fetch }).send({ to: '+250788123456', body: 'x', senderId: 'MASAKA' });
+    await africasTalkingProvider({ username: 'sandbox', apiKey: 'k', sandbox: true, fetch: f.fetch }).send({ to: '+250788123456', body: 'x', senderId: 'UMURONGO' });
     expect(f.calls[0].url).toContain('api.sandbox.africastalking.com');
     expect(new URLSearchParams(f.calls[0].body).has('from')).toBe(false);
   });
@@ -100,7 +100,7 @@ describeDb('SMS outbox and webhooks', () => {
   it('stores messages as SIMULATED in simulate mode', async () => {
     const reg = await walkIn({ displayName: 'Aline', phone: '0788123456' });
     const msg = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: reg.ticket.id } });
-    expect(msg).toMatchObject({ status: 'SIMULATED', to: '+250788123456', template: 'JOINED', language: 'RW' });
+    expect(msg).toMatchObject({ status: 'SIMULATED', to: '+250788123456', template: 'JOURNEY_STARTED', language: 'RW' });
   });
 
   it('queues in live mode, sends, and retries with backoff until it gives up', async () => {
@@ -163,20 +163,20 @@ describeDb('SMS outbox and webhooks', () => {
       const t = await finishedVisitWithPhone('0788222333');
       const res = await api.post('/api/sms/inbound?secret=test-webhook-secret').type('form').send({ from: '+250788222333', to: '1234', text: ' 1 ' });
       expect(res.body).toMatchObject({ ok: true, matched: true, answer: 'YES' });
-      const visit = await prisma.visit.findUniqueOrThrow({ where: { id: t.visitId } });
+      const visit = await prisma.journey.findUniqueOrThrow({ where: { id: t.journeyId } });
       expect(visit.feedbackAnswer).toBe('YES');
       expect(await prisma.smsMessage.count({ where: { ticketId: t.id, template: 'FEEDBACK_THANKS' } })).toBe(1);
       // A second answer does not overwrite the first.
       await api.post('/api/sms/inbound?secret=test-webhook-secret').send({ from: '+250788222333', text: '2' });
-      expect((await prisma.visit.findUniqueOrThrow({ where: { id: t.visitId } })).feedbackAnswer).toBe('YES');
+      expect((await prisma.journey.findUniqueOrThrow({ where: { id: t.journeyId } })).feedbackAnswer).toBe('YES');
     });
 
     it('stores "oya" as no, and ignores unclear replies and unknown numbers', async () => {
       const t = await finishedVisitWithPhone('0722444555');
       expect((await api.post('/api/sms/inbound?secret=test-webhook-secret').send({ from: '0722444555', text: 'murakoze' })).body).toMatchObject({ matched: true, answer: null });
-      expect((await prisma.visit.findUniqueOrThrow({ where: { id: t.visitId } })).feedbackAnswer).toBeNull();
+      expect((await prisma.journey.findUniqueOrThrow({ where: { id: t.journeyId } })).feedbackAnswer).toBeNull();
       await api.post('/api/sms/inbound?secret=test-webhook-secret').send({ from: '0722444555', text: 'Oya' });
-      expect((await prisma.visit.findUniqueOrThrow({ where: { id: t.visitId } })).feedbackAnswer).toBe('NO');
+      expect((await prisma.journey.findUniqueOrThrow({ where: { id: t.journeyId } })).feedbackAnswer).toBe('NO');
       expect((await api.post('/api/sms/inbound?secret=test-webhook-secret').send({ from: '+250788999888', text: '1' })).body).toMatchObject({ matched: false });
       expect(await prisma.inboundSms.count()).toBe(3);
     });
@@ -188,7 +188,7 @@ describeDb('SMS outbox and webhooks', () => {
       expect(panel.body.messages.some((m: { template: string; to: string }) => m.template === 'FEEDBACK' && m.to === '0733 111 222')).toBe(true);
       const res = await api.post('/api/dev/sms/reply').set(await as('reception')).send({ phone: '0733 111 222', text: '1' });
       expect(res.body).toMatchObject({ matched: true, answer: 'YES' });
-      expect((await prisma.visit.findUniqueOrThrow({ where: { id: t.visitId } })).feedbackAnswer).toBe('YES');
+      expect((await prisma.journey.findUniqueOrThrow({ where: { id: t.journeyId } })).feedbackAnswer).toBe('YES');
     });
   });
 });

@@ -13,7 +13,7 @@ function ticket(over: Partial<PublicTicketView> = {}): PublicTicketView {
     status: 'CHECKED_IN',
     displayName: 'Aline',
     language: 'RW',
-    hospital: { id: 'masaka', name: 'Masaka Hospital' },
+    hospital: { id: 'dh-demo', name: 'District Hospital Demo' },
     department: {
       id: 'dept-opd',
       code: 'OPD',

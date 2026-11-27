@@ -315,7 +315,7 @@ function PriorityDialog({ ticket, onClose }: { ticket: Entry | null; onClose: ()
 
 function IconButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-navy hover:bg-sky disabled:opacity-30" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <button type="button" className="flex h-touch w-touch items-center justify-center rounded-lg border border-line text-navy hover:bg-sky disabled:opacity-30" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   );
@@ -361,14 +361,14 @@ function TicketSearch({ hospitalName }: { hospitalName: string }) {
         <div className="card absolute right-0 z-20 mt-2 w-[min(28rem,90vw)] p-3 shadow-sm">
           <div className="mb-2 flex items-center justify-between">
             <p className="font-bold text-navy">Results for &quot;{submitted}&quot;</p>
-            <button className="rounded-lg p-1 hover:bg-sky" aria-label="Close search" onClick={() => setSubmitted('')}>
+            <button className="-m-2 inline-flex h-touch w-touch items-center justify-center rounded-lg hover:bg-sky" aria-label="Close search" onClick={() => setSubmitted('')}>
               <X size={18} />
             </button>
           </div>
           {results.isLoading ? (
             <Spinner />
           ) : results.isError ? (
-            <p className="text-red">{errorMessage(results.error)}</p>
+            <p className="text-red-ink">{errorMessage(results.error)}</p>
           ) : results.data?.length ? (
             <ul className="divide-y divide-line">
               {results.data.map((t) => (

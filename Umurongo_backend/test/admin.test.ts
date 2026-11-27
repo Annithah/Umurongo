@@ -84,7 +84,7 @@ describeDb('admin API', () => {
     it('shows "what to bring" on the patient page right after an edit', async () => {
       const reg = await walkIn({ displayName: 'Aline' });
       await api.put('/api/admin/departments/dept-opd').set(await as('admin')).send({ ...opdBody, requirementsEn: 'Insurance card\n\nTransfer letter\n' });
-      const page = await api.get(`/api/public/tickets/${reg.ticket.publicToken}`);
+      const page = await api.get(`/api/public/tickets/${reg.ticket.publicToken}`).redirects(1);
       expect(page.body.department.requirementsEn).toEqual(['Insurance card', 'Transfer letter']);
     });
 
@@ -104,24 +104,24 @@ describeDb('admin API', () => {
 
     it('invites a person who then sets a password and signs in', async () => {
       const admin = await as('admin');
-      const res = await api.post('/api/admin/staff').set(admin).send({ fullName: 'Dr. Paul Nzeyimana', email: 'Paul@Masaka.demo', role: 'CLINICIAN', title: 'GP', departmentId: 'dept-opd', roomId: null });
+      const res = await api.post('/api/admin/staff').set(admin).send({ fullName: 'Dr. Paul Nzeyimana', email: 'Paul@DH.demo', role: 'CLINICIAN', title: 'GP', departmentId: 'dept-opd', roomId: null });
       expect(res.status, JSON.stringify(res.body)).toBe(201);
-      expect(res.body.staff).toMatchObject({ email: 'paul@masaka.demo', invitePending: true, status: 'OFF_DUTY' });
+      expect(res.body.staff).toMatchObject({ email: 'paul@dh.demo', invitePending: true, status: 'OFF_DUTY' });
       const token = res.body.inviteUrl.split('/').pop();
       expect(res.body.inviteUrl).toBe(`https://umurongo.test/staff/invite/${token}`);
       // Only a hash is stored.
-      const row = await prisma.staff.findUniqueOrThrow({ where: { email: 'paul@masaka.demo' } });
+      const row = await prisma.staff.findUniqueOrThrow({ where: { email: 'paul@dh.demo' } });
       expect(row.inviteTokenHash).not.toContain(token);
 
-      expect((await api.post('/api/auth/login').send({ email: 'paul@masaka.demo', password: 'anything12' })).status).toBe(401);
-      expect((await api.get(`/api/auth/invite/${token}`)).body).toEqual({ fullName: 'Dr. Paul Nzeyimana', email: 'paul@masaka.demo', hospitalName: 'Masaka Hospital' });
+      expect((await api.post('/api/auth/login').send({ email: 'paul@dh.demo', password: 'anything12' })).status).toBe(401);
+      expect((await api.get(`/api/auth/invite/${token}`)).body).toEqual({ fullName: 'Dr. Paul Nzeyimana', email: 'paul@dh.demo', hospitalName: 'District Hospital Demo' });
       expect((await api.post(`/api/auth/invite/${token}`).send({ password: 'short' })).status).toBe(400);
       const accepted = await api.post(`/api/auth/invite/${token}`).send({ password: 'a-long-password' });
       expect(accepted.status).toBe(200);
       expect(accepted.body.staff.role).toBe('CLINICIAN');
       // The link works once.
       expect((await api.get(`/api/auth/invite/${token}`)).status).toBe(404);
-      expect((await api.post('/api/auth/login').send({ email: 'paul@masaka.demo', password: 'a-long-password' })).status).toBe(200);
+      expect((await api.post('/api/auth/login').send({ email: 'paul@dh.demo', password: 'a-long-password' })).status).toBe(200);
     });
 
     it('locks a deactivated account out at once, even with a valid token', async () => {
@@ -141,7 +141,7 @@ describeDb('admin API', () => {
       const me = await prisma.staff.findUniqueOrThrow({ where: { id: 'staff-admin' } });
       const selfDemote = await api.put('/api/admin/staff/staff-admin').set(admin).send({ fullName: me.fullName, email: me.email, role: 'RECEPTIONIST', title: '', departmentId: null, roomId: null });
       expect(selfDemote.status).toBe(400);
-      const noDept = await api.post('/api/admin/staff').set(admin).send({ fullName: 'Lab Two', email: 'lab2@masaka.demo', role: 'COUNTER', departmentId: null, roomId: null });
+      const noDept = await api.post('/api/admin/staff').set(admin).send({ fullName: 'Lab Two', email: 'lab2@dh.demo', role: 'COUNTER', departmentId: null, roomId: null });
       expect(noDept.body.error).toMatch(/need a department/);
     });
 
@@ -150,7 +150,7 @@ describeDb('admin API', () => {
       expect(res.body.expiresInDays).toBe(7);
       const token = res.body.inviteUrl.split('/').pop();
       await api.post(`/api/auth/invite/${token}`).send({ password: 'new-password-1' });
-      expect((await api.post('/api/auth/login').send({ email: 'claudine@masaka.demo', password: 'new-password-1' })).status).toBe(200);
+      expect((await api.post('/api/auth/login').send({ email: 'claudine@dh.demo', password: 'new-password-1' })).status).toBe(200);
     });
   });
 
@@ -165,7 +165,7 @@ describeDb('admin API', () => {
       const doctor = await as('uwase');
       await api.post('/api/me/call-next').set(doctor);
       expect((await api.get('/api/me/queue').set(doctor)).body.graceMinutes).toBe(3);
-      const called = await prisma.ticket.findFirstOrThrow({ where: { status: 'CALLED' } });
+      const called = await prisma.ticket.findFirstOrThrow({ where: { status: 'CALLED', staffId: 'staff-uwase' } });
       await calledMinutesAgo(called.id, 3);
       expect((await api.post('/api/me/no-show').set(doctor)).status).toBe(200);
       expect((await prisma.auditLog.findFirstOrThrow({ where: { action: 'SETTINGS_UPDATED' } })).detail).toEqual({ graceMinutes: 3 });
@@ -184,9 +184,10 @@ describeDb('admin API', () => {
 
     it('previews every template in both languages within one SMS', async () => {
       const res = await api.get('/api/admin/sms/templates').set(await as('admin'));
-      expect(res.body.templates).toHaveLength(14);
+      expect(res.body.templates).toHaveLength(18); // 9 templates x 2 languages
       for (const t of res.body.templates) {
         expect(t.fits, `${t.template} ${t.language}: ${t.text}`).toBe(true);
+        expect(t.text, `${t.template} ${t.language}`).not.toContain('undefined');
         expect(t.worstLength).toBeLessThanOrEqual(160);
       }
       expect(res.body.templates.find((t: { template: string; language: string }) => t.template === 'CALLED' && t.language === 'EN').text).toBe(
@@ -197,7 +198,7 @@ describeDb('admin API', () => {
     it('lists the outbox with masked numbers', async () => {
       await walkIn({ displayName: 'Aline', phone: '0788123456' });
       const res = await api.get('/api/admin/sms').set(await as('admin'));
-      expect(res.body.find((m: { template: string }) => m.template === 'JOINED')).toMatchObject({ to: '+250 78* *** 456', status: 'SIMULATED' });
+      expect(res.body.find((m: { template: string }) => m.template === 'JOURNEY_STARTED')).toMatchObject({ to: '+250 78* *** 456', status: 'SIMULATED' });
       expect(JSON.stringify(res.body.map((m: { to: string }) => m.to))).not.toMatch(PHONE_LIKE);
     });
 

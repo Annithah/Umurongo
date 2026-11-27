@@ -71,7 +71,7 @@ function Desk({ data }: { data: MyQueueView }) {
             </button>
           ))}
         </div>
-        {offDuty && <p className="mt-3 rounded-xl bg-amber-bg p-3 font-semibold text-amber">Patients see that you are not available, and their estimates count without you.</p>}
+        {offDuty && <p className="mt-3 rounded-xl bg-amber-bg p-3 font-semibold text-amber-ink">Patients see that you are not available, and their estimates count without you.</p>}
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -175,7 +175,6 @@ function CurrentPatient({
             <PriorityChip priority={t.priority} reason={t.priorityReason} />
             {t.fromNumber && <span className="text-sm text-muted">from {t.fromNumber}</span>}
           </div>
-          {t.note && <p className="mt-2 rounded-xl bg-sky p-3 text-sm">Note from the previous step: {t.note}</p>}
         </div>
         <div className="text-right" aria-live="off">
           <p className="text-sm font-bold text-muted">{t.status === 'CALLED' ? 'Since call' : 'Consultation time'}</p>
@@ -226,14 +225,12 @@ function ReferDialog({
 }) {
   const toast = useToast();
   const [departmentId, setDepartmentId] = useState('');
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (open) {
       const first = targets.find((t) => t.isOpen && t.kind === 'LAB') ?? targets.find((t) => t.isOpen);
       setDepartmentId(first?.id ?? '');
-      setNote('');
       setError(null);
       setBusy(false);
     }
@@ -243,7 +240,7 @@ function ReferDialog({
     setBusy(true);
     setError(null);
     try {
-      const r = await api.refer(departmentId, note.trim() || undefined);
+      const r = await api.refer(departmentId);
       onDone(r);
       toast(`${ticketNumber} sent to ${targets.find((t) => t.id === departmentId)?.nameEn}`);
       onClose();
@@ -264,12 +261,8 @@ function ReferDialog({
           </button>
         ))}
       </div>
-      <label htmlFor="refer-note" className="label mt-4">
-        Note for the next step (optional, no medical details)
-      </label>
-      <input id="refer-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Blood test, urgent" />
       {error && (
-        <p className="mt-3 rounded-xl bg-red-bg p-3 text-sm font-semibold text-red" role="alert">
+        <p className="mt-3 rounded-xl bg-red-bg p-3 text-sm font-semibold text-red-ink" role="alert">
           {error}
         </p>
       )}

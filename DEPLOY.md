@@ -43,11 +43,11 @@ once from your computer with the Render database URL (Render > `umurongo-db` > E
 DATABASE_URL="<external database URL>" npm run db:seed
 ```
 
-Later resets: sign in as `admin@masaka.demo` and use **SMS messages > Reset demo**, or:
+Later resets: sign in as `admin@dh.demo` and use **SMS messages > Reset demo**, or:
 
 ```bash
 TOKEN=$(curl -s -X POST https://<api>/api/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"admin@masaka.demo","password":"demo1234"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+  -d '{"email":"admin@dh.demo","password":"demo1234"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
 curl -X POST https://<api>/api/dev/reset -H "Authorization: Bearer $TOKEN"
 ```
 

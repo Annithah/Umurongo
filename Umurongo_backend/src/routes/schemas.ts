@@ -5,8 +5,10 @@ import {
   LANGUAGES,
   PRIORITIES,
   PRIORITY_REASONS,
+  READY_CHECK_RESULTS,
+  REFERRAL_REASONS,
   SMS_FIELD_LIMITS,
-  STAFF_ROLES,
+  FACILITY_STAFF_ROLES,
   STAFF_STATUSES,
   isGsm7,
   isValidClock,
@@ -41,7 +43,7 @@ export const language = z.enum(LANGUAGES);
 export const priority = z.enum(PRIORITIES);
 export const priorityReason = z.enum(PRIORITY_REASONS);
 export const staffStatus = z.enum(STAFF_STATUSES);
-export const staffRole = z.enum(STAFF_ROLES);
+export const staffRole = z.enum(FACILITY_STAFF_ROLES);
 
 /** Rule: PRIORITY needs a reason (pregnant, elderly 65+, disability, child under 5); NORMAL and EMERGENCY have none. */
 export const priorityPair = <T extends z.ZodRawShape>(shape: T) =>
@@ -57,7 +59,37 @@ export const walkInBody = priorityPair({
   displayName,
   phone: phone.optional().default(''),
   language: language.default('RW'),
-  note: z.string().trim().max(200).optional(),
+});
+
+// ─── Journeys ───────────────────────────────────────────────────────────────
+
+/** Ready Check: tick boxes only, e.g. { ID_SHOWN: 'CONFIRMED', INSURANCE_CARD_SHOWN: 'MISSING' }. No numbers, no photos. */
+const readyCheckResult = z.enum(READY_CHECK_RESULTS);
+const readyCheckItems = z
+  .object({ ID_SHOWN: readyCheckResult.optional(), INSURANCE_CARD_SHOWN: readyCheckResult.optional(), REFERRAL_LETTER: readyCheckResult.optional() })
+  .strict();
+export const readyCheckBody = readyCheckItems.refine((v) => Object.values(v).some(Boolean), { message: 'Tick at least one item' });
+
+export const startJourneyBody = priorityPair({
+  departmentId: id,
+  displayName,
+  phone: phone.optional().default(''),
+  language: language.default('RW'),
+  readyCheck: readyCheckItems.optional(),
+});
+
+/** A referral reason is a fixed category, never free text (hard rule 3). Required for another facility. */
+export const referralBody = z
+  .object({ toHospitalId: id.optional(), toDepartmentId: id, reasonCategory: z.enum(REFERRAL_REASONS).optional() })
+  .strict();
+
+export const lookupQuery = z.object({ code: z.string().trim().min(1, 'Enter a journey code').max(30) });
+
+export const incomingQuery = z.object({
+  date: z
+    .string()
+    .default('today')
+    .refine((v) => v === 'today' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Use "today" or YYYY-MM-DD'),
 });
 
 export const statusBody = z.object({

@@ -68,7 +68,7 @@ describe('Kigali time and opening hours', () => {
 });
 
 const ticket = (extra: Partial<AnalyticsTicket>): AnalyticsTicket => ({
-  visitId: 'v',
+  journeyId: 'v',
   departmentCode: 'OPD',
   departmentNameEn: 'OPD',
   status: 'DONE',

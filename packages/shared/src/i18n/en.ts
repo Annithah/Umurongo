@@ -5,11 +5,14 @@ import type { StaffStatus, TicketStatus } from '../types';
 
 export interface SmsVars {
   number: string;
+  /** Journey code, e.g. UMR-4K7-92S. */
+  code?: string;
   ahead?: number;
   wait?: string;
   room?: string;
   dept?: string;
   link?: string;
+  /** Facility name (health centre or hospital). */
   hospital?: string;
   day?: string;
   time?: string;
@@ -23,6 +26,8 @@ export const en = {
     waitMinutes: (n: number) => `about ${n} min`,
     waitNoStaff: 'no doctor available right now',
     JOINED: (v: SmsVars) => `Umurongo: Ticket ${v.number}. ${v.ahead} ahead of you, ${v.wait}. Follow your place: ${v.link}`,
+    JOURNEY_STARTED: (v: SmsVars) => `Umurongo: Your code ${v.code}. Ticket ${v.number}, ${v.ahead} ahead of you, ${v.wait}. Follow: ${v.link}`,
+    REFERRED: (v: SmsVars) => `Umurongo: You are referred to ${v.hospital}, ${v.dept}. Show this code at reception: ${v.code}`,
     GET_READY: (v: SmsVars) => `Umurongo: Get ready! ${v.number}: ${v.ahead} ahead of you. Please stay near ${v.dept}.`,
     CALLED: (v: SmsVars) => `Umurongo: It is your turn! ${v.number}, please go to ${v.room} now.`,
     NEXT_STEP: (v: SmsVars) => `Umurongo: Next step: ${v.dept}, ticket ${v.number}. Where to go: ${v.link}`,

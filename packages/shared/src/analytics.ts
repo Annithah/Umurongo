@@ -4,7 +4,7 @@ import type { StageStat, TicketStatus } from './types';
 import { kigaliDate, kigaliHour } from './time';
 
 export interface AnalyticsTicket {
-  visitId: string;
+  journeyId: string;
   departmentCode: string;
   departmentNameEn: string;
   status: TicketStatus;

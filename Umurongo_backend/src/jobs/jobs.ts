@@ -26,31 +26,38 @@ export async function runJob<T extends Prisma.InputJsonValue>(job: JobName, fn: 
 }
 
 /**
- * Data retention: removes phone numbers older than Hospital.retentionDays (default 30) from
- * tickets, the SMS outbox and inbound SMS. Ticket numbers and timestamps stay for analytics.
+ * Data retention (hard rule 8): a journey's phone number is removed Hospital.retentionDays (default
+ * 30) after the journey closes or expires, counted at the facility where it started. Open journeys
+ * keep their number. Phone numbers in the SMS outbox and inbound SMS are blanked after the same
+ * number of days from when the message was sent or received (always earlier than, or the same as,
+ * the journey rule, since messages are sent while the journey is open).
+ * Ticket numbers, codes and timestamps stay for analytics.
  */
-export async function retention(now = new Date()) {
-  const hospitals = await prisma.hospital.findMany({ select: { id: true, retentionDays: true } });
-  const summary = { tickets: 0, smsMessages: 0, inboundSms: 0 };
+export async function retention(now = new Date(), hospitalId?: string) {
+  const hospitals = await prisma.hospital.findMany({ where: hospitalId ? { id: hospitalId } : {}, select: { id: true, retentionDays: true } });
+  const summary = { journeys: 0, smsMessages: 0, inboundSms: 0 };
   for (const h of hospitals) {
     const cutoff = new Date(now.getTime() - h.retentionDays * 86_400_000);
-    const t = await prisma.ticket.updateMany({ where: { hospitalId: h.id, joinedAt: { lt: cutoff }, phone: { not: null } }, data: { phone: null, phoneRemovedAt: now } });
+    const j = await prisma.journey.updateMany({
+      where: { startHospitalId: h.id, phone: { not: null }, OR: [{ finishedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] },
+      data: { phone: null, phoneRemovedAt: now },
+    });
     const s = await prisma.smsMessage.updateMany({ where: { hospitalId: h.id, createdAt: { lt: cutoff }, to: { not: null } }, data: { to: null } });
     const i = await prisma.inboundSms.updateMany({ where: { OR: [{ hospitalId: h.id }, { hospitalId: null }], receivedAt: { lt: cutoff }, from: { not: null } }, data: { from: null } });
-    summary.tickets += t.count;
+    summary.journeys += j.count;
     summary.smsMessages += s.count;
     summary.inboundSms += i.count;
-    if (t.count + s.count + i.count > 0) {
-      await audit({ hospitalId: h.id, action: 'RETENTION_RUN', entityType: 'Hospital', entityId: h.id, detail: { cutoff: cutoff.toISOString(), tickets: t.count, smsMessages: s.count, inboundSms: i.count } });
+    if (j.count + s.count + i.count > 0) {
+      await audit({ hospitalId: h.id, action: 'RETENTION_RUN', entityType: 'Hospital', entityId: h.id, detail: { cutoff: cutoff.toISOString(), journeys: j.count, smsMessages: s.count, inboundSms: i.count } });
     }
   }
   return summary;
 }
 
 /** Daily close: for each department past its closing time and not closed today, close open tickets. */
-export async function dailyClose(now = new Date()) {
-  const departments = await prisma.department.findMany({ include: { hospital: true } });
-  const closed: { department: string; tickets: number }[] = [];
+export async function dailyClose(now = new Date(), hospitalId?: string) {
+  const departments = await prisma.department.findMany({ where: hospitalId ? { hospitalId } : {}, include: { hospital: true } });
+  const closed: { hospitalId: string; department: string; tickets: number }[] = [];
   for (const d of departments) {
     if (!isDueForDailyClose(d.closesAt, d.opensAt, d.lastClosedOn, now)) continue;
     // Claim the department for today so a second process does not close it again.
@@ -59,7 +66,7 @@ export async function dailyClose(now = new Date()) {
     if (!claimed.count) continue;
     try {
       const tickets = await closeDepartmentDay(d, d.hospital, now);
-      closed.push({ department: d.code, tickets });
+      closed.push({ hospitalId: d.hospitalId, department: d.code, tickets });
     } catch (e) {
       await prisma.department.update({ where: { id: d.id }, data: { lastClosedOn } });
       throw e;
@@ -68,11 +75,12 @@ export async function dailyClose(now = new Date()) {
   return { closed };
 }
 
-export async function smsOutbox(now = new Date()) {
-  return processOutbox(now);
+export async function smsOutbox(now = new Date(), hospitalId?: string) {
+  return processOutbox(now, 20, hospitalId);
 }
 
-export const JOBS: Record<JobName, (now?: Date) => Promise<Prisma.InputJsonValue>> = {
+/** hospitalId limits a run to one hospital (a manual run by that hospital's admin). The scheduler runs all. */
+export const JOBS: Record<JobName, (now?: Date, hospitalId?: string) => Promise<Prisma.InputJsonValue>> = {
   retention,
   'daily-close': dailyClose,
   'sms-outbox': smsOutbox,

@@ -1,6 +1,7 @@
 // Shared helpers for the API tests. They run against TEST_DATABASE_URL and re-seed it.
 import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { kigaliDate, kigaliMidnight } from '@umurongo/shared';
 import { createApp } from '../src/app';
 import { prisma } from '../src/db';
 import { DEMO_PASSWORD, seedDemo } from '../src/seed-data';
@@ -40,13 +41,17 @@ afterAll(async () => {
 export { prisma };
 
 export const EMAILS = {
-  admin: 'admin@masaka.demo',
-  reception: 'reception@masaka.demo',
-  uwase: 'claudine@masaka.demo',
-  habimana: 'eric@masaka.demo',
-  lab: 'diane@masaka.demo',
-  cashier: 'cashier@masaka.demo',
-  pharmacy: 'samuel@masaka.demo',
+  admin: 'admin@dh.demo',
+  reception: 'reception@dh.demo',
+  uwase: 'claudine@dh.demo',
+  habimana: 'eric@dh.demo',
+  lab: 'diane@dh.demo',
+  cashier: 'cashier@dh.demo',
+  pharmacy: 'samuel@dh.demo',
+  // Centre de Sante Demo
+  csAdmin: 'admin@cs.demo',
+  csReception: 'reception@cs.demo',
+  csNurse: 'nurse@cs.demo',
 } as const;
 
 const tokens = new Map<string, string>();
@@ -68,12 +73,18 @@ export async function as(who: keyof typeof EMAILS) {
   return bearer(await tokenFor(who));
 }
 
-export async function reseed(historyDays = 0) {
-  tokens.clear();
-  await seedDemo(prisma, { historyDays });
+/** 10:00 today in Kigali. The seed treats this as "now" for daily-close bookkeeping, so tests pass at any hour. */
+export function kigaliMorning(): Date {
+  return new Date(kigaliMidnight(kigaliDate()).getTime() + 10 * 3600_000);
 }
 
-export const dept = (code: string) => prisma.department.findFirstOrThrow({ where: { code } });
+export async function reseed(historyDays = 0) {
+  tokens.clear();
+  await seedDemo(prisma, { historyDays, closeCheckAt: kigaliMorning() });
+}
+
+/** A department of District Hospital Demo (the security tests add a second hospital with the same codes). */
+export const dept = (code: string) => prisma.department.findFirstOrThrow({ where: { code, hospitalId: 'dh-demo' } });
 
 /** Registers a walk-in through the API as reception. */
 export async function walkIn(body: Record<string, unknown>) {

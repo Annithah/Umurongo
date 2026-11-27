@@ -53,6 +53,7 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
   CLINICIAN: 'Clinician',
   COUNTER: 'Counter (lab, cashier, pharmacy)',
   HOSPITAL_ADMIN: 'Hospital admin',
+  SYSTEM_ADMIN: 'System admin',
 };
 
 export const isServing = (me: Pick<StaffMe, 'role'>) => me.role === 'CLINICIAN' || me.role === 'COUNTER';

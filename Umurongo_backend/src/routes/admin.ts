@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import {
   LANGUAGES,
+  SAMPLE_JOURNEY_CODE,
   SMS_TEMPLATES,
   maskPhone,
   renderSms,
@@ -298,6 +299,7 @@ adminRoutes.get(
         const dict = language === 'EN' ? en : rw;
         const vars = {
           number: `${opd?.prefix ?? 'OPD'}-024`,
+          code: SAMPLE_JOURNEY_CODE,
           ahead: 4,
           wait: waitPhrase(language, 25),
           room: sampleRoom?.name ?? 'Room 3',
@@ -371,7 +373,8 @@ adminRoutes.post(
   h(async (req, res) => {
     const staff = mustStaff(res);
     const { name } = z.object({ name: z.enum(Object.keys(JOBS) as [JobName, ...JobName[]]) }).parse(req.params);
-    const result = await withJobLock(name, () => runJob(name, () => JOBS[name]()));
+    // A manual run only touches this admin's hospital.
+    const result = await withJobLock(name, () => runJob(name, () => JOBS[name](new Date(), staff.hospitalId)));
     if (result === null) throw new HttpError(409, 'This job is running right now');
     await audit({ hospitalId: staff.hospitalId, actorId: staff.id, action: 'JOB_RUN_MANUAL', entityType: 'Job', entityId: name });
     res.json(result);

@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { ZodError } from 'zod';
 import { Prisma } from '@prisma/client';
 import type { HealthResponse } from '@umurongo/shared';
@@ -8,6 +9,7 @@ import { prisma } from './db';
 import { HttpError } from './http';
 import { authRoutes } from './routes/auth';
 import { staffRoutes } from './routes/staff';
+import { journeyRoutes } from './routes/journeys';
 import { publicRoutes } from './routes/public';
 import { adminRoutes } from './routes/admin';
 import { smsRoutes } from './routes/sms';
@@ -18,12 +20,20 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render/Railway put one proxy in front; needed for per-IP rate limits
-  app.use(cors({ origin: corsOrigins }));
+  // Security headers. The API only answers JSON, so the content policy allows nothing at all.
+  app.use(
+    helmet({
+      contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      referrerPolicy: { policy: 'no-referrer' }, // patient link tokens must not leak in Referer
+      crossOriginResourcePolicy: { policy: 'same-site' },
+      hsts: { maxAge: 15_552_000, includeSubDomains: true },
+    }),
+  );
+  app.use(cors({ origin: corsOrigins, credentials: false, maxAge: 600 }));
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' })); // SMS provider webhooks post forms
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'no-referrer'); // patient link tokens must not leak in Referer
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store'); // staff data and patient views are never cached
     next();
   });
 
@@ -45,6 +55,7 @@ export function createApp() {
   api.use(publicRoutes);
   api.use(smsRoutes);
   api.use(adminRoutes);
+  api.use(journeyRoutes);
   api.use(staffRoutes);
   if (devRoutesEnabled) api.use(devRoutes);
 

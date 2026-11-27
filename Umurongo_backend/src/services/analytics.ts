@@ -34,7 +34,7 @@ async function loadTickets(hospitalId: string, gte: Date, lt: Date, departmentId
   const rows = await prisma.ticket.findMany({
     where: { hospitalId, joinedAt: { gte, lt }, ...(departmentId ? { departmentId } : {}) },
     select: {
-      visitId: true,
+      journeyId: true,
       status: true,
       joinedAt: true,
       calledAt: true,
@@ -54,9 +54,9 @@ export async function buildAnalytics(hospitalId: string, range: ReturnType<typeo
   const trendStart = addDays(range.end, -(TREND_DAYS - 1));
   const trendTickets = trendStart >= range.start ? tickets.filter((t) => kigaliDate(t.joinedAt) >= trendStart) : await loadTickets(hospitalId, kigaliMidnight(trendStart), range.lt, departmentId);
 
-  const visitIds = [...new Set(tickets.map((t) => t.visitId))];
-  const visits = await prisma.visit.findMany({
-    where: { id: { in: visitIds } },
+  const journeyIds = [...new Set(tickets.map((t) => t.journeyId))];
+  const visits = await prisma.journey.findMany({
+    where: { id: { in: journeyIds } },
     select: { startedAt: true, finishedAt: true, feedbackRequestedAt: true, feedbackAnswer: true },
   });
   const asked = visits.filter((v) => v.feedbackRequestedAt).length;
@@ -85,7 +85,7 @@ export async function buildAnalytics(hospitalId: string, range: ReturnType<typeo
 export async function analyticsCsv(hospitalId: string, range: ReturnType<typeof parseRange>, departmentId?: string) {
   const rows = await prisma.ticket.findMany({
     where: { hospitalId, joinedAt: { gte: range.gte, lt: range.lt }, ...(departmentId ? { departmentId } : {}) },
-    select: { number: true, status: true, priority: true, channel: true, joinedAt: true, calledAt: true, startedAt: true, finishedAt: true, visitId: true, department: { select: { code: true, nameEn: true } } },
+    select: { number: true, status: true, priority: true, channel: true, joinedAt: true, calledAt: true, startedAt: true, finishedAt: true, journeyId: true, department: { select: { code: true, nameEn: true } } },
     orderBy: { joinedAt: 'asc' },
   });
   const iso = (d: Date | null) => (d ? d.toISOString() : '');

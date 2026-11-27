@@ -16,10 +16,10 @@ import {
   finishTicket,
   markNoShow,
   referCurrent,
-  registerWalkIn,
   reorder,
   setPriority,
   setStaffStatus,
+  startJourney,
   startTicket,
 } from '../services/queue';
 import {
@@ -31,7 +31,7 @@ import {
   toQueueEntry,
   toReceptionEntry,
   toStaffPublic,
-  waitingLine,
+  waitingLineLive,
 } from '../services/views';
 import { idParam, priority, priorityReason, reason, statusBody, walkInBody } from './schemas';
 
@@ -61,7 +61,7 @@ staffRoutes.get(
     if (!department) throw notFound('Department not found');
     const entry = seesPhones(staff) ? toReceptionEntry : toQueueEntry;
     const [line, serving, team, hospital] = await Promise.all([
-      waitingLine(id),
+      waitingLineLive(id),
       prisma.ticket.findMany({ where: { departmentId: id, status: { in: ['CALLED', 'IN_CONSULTATION'] } }, include: ticketInclude, orderBy: { calledAt: 'asc' } }),
       listStaff({ departmentId: id }),
       hospitalOf(staff.hospitalId),
@@ -96,17 +96,18 @@ staffRoutes.patch(
 
 // ─── Reception ──────────────────────────────────────────────────────────────
 
+/** The older walk-in route: starts a journey exactly like POST /api/journeys (without a Ready Check). */
 staffRoutes.post(
   '/walk-ins',
   RECEPTION,
   h(async (req, res) => {
     const input = walkInBody.parse(req.body);
-    const r = await registerWalkIn(mustStaff(res), { ...input, note: input.note || null });
+    const r = await startJourney(mustStaff(res), input);
     const body: RegisterResult = {
       ticket: toReceptionEntry(r.ticket),
       peopleAhead: r.peopleAhead,
       estimateMinutes: r.estimateMinutes,
-      patientUrl: patientUrl(r.ticket.publicToken),
+      patientUrl: patientUrl(r.journey.token),
     };
     res.status(201).json(body);
   }),
@@ -122,7 +123,7 @@ staffRoutes.get(
     const digits = q.replace(/\D/g, '');
     const since = new Date(Date.now() - 24 * 3600_000); // a rolling day, so night shifts see the evening
     const or: object[] = [{ number: { contains: q.toUpperCase() } }];
-    if (digits.length >= 6) or.push({ phone: { contains: digits.slice(-9) } });
+    if (digits.length >= 6) or.push({ journey: { phone: { contains: digits.slice(-9) } } });
     const tickets = await prisma.ticket.findMany({
       where: { hospitalId: staff.hospitalId, joinedAt: { gte: since }, OR: or },
       include: ticketInclude,
@@ -140,7 +141,7 @@ staffRoutes.get(
     const { id } = idParam.parse(req.params);
     const t = await prisma.ticket.findFirst({ where: { id, hospitalId: mustStaff(res).hospitalId }, include: ticketInclude });
     if (!t) throw notFound('Ticket not found');
-    res.json({ ...toReceptionEntry(t), patientUrl: patientUrl(t.publicToken) });
+    res.json({ ...toReceptionEntry(t), patientUrl: patientUrl(t.journey.token) });
   }),
 );
 
@@ -195,13 +196,13 @@ staffRoutes.post(
 
 // ─── Serving: "My queue" for clinicians and counters (lab, pharmacy, cashier) ─
 
-async function myQueue(staff: Staff): Promise<MyQueueView> {
+export async function myQueue(staff: Staff): Promise<MyQueueView> {
   if (!staff.departmentId) throw new HttpError(400, 'You are not assigned to a department. Ask an admin.');
   const since = kigaliMidnight(kigaliDate());
   const [me, current, line, todayCount, hospital, targets] = await Promise.all([
     staffMe(staff.id),
     currentTicketOf(staff.id),
-    waitingLine(staff.departmentId),
+    waitingLineLive(staff.departmentId),
     prisma.ticket.count({ where: { staffId: staff.id, status: { in: ['DONE', 'REFERRED'] }, finishedAt: { gte: since } } }),
     hospitalOf(staff.hospitalId),
     prisma.department.findMany({ where: { hospitalId: staff.hospitalId, id: { not: staff.departmentId } }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] }),
@@ -250,8 +251,9 @@ staffRoutes.post(
   '/me/refer',
   SERVING,
   h(async (req, res) => {
-    const body = z.object({ departmentId: idParam.shape.id, note: z.string().trim().max(200).optional() }).parse(req.body);
-    const child = await referCurrent(mustStaff(res), body.departmentId, body.note || null);
+    // No free-text note (hard rule 3). A referral to another facility: POST /api/tickets/:id/referrals.
+    const body = z.object({ departmentId: idParam.shape.id }).parse(req.body);
+    const child = await referCurrent(mustStaff(res), body.departmentId);
     res.json({ referredTo: toQueueEntry(child), ...(await myQueue(mustStaff(res))) });
   }),
 );

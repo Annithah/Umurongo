@@ -10,6 +10,7 @@ const schema = z
     // Base URL of the web app, used in patient links (QR codes and SMS).
     PUBLIC_WEB_URL: z.string().url().default('http://localhost:5173'),
     PORT: z.coerce.number().default(4000),
+    DB_POOL_SIZE: z.coerce.number().int().min(2).max(200).default(20),
     NODE_ENV: z.string().default('development'),
     // Pitch demo helpers (/api/dev/*). Always on outside production.
     DEMO_MODE: z
@@ -38,6 +39,13 @@ const schema = z
       .transform((v) => v !== 'false'),
   })
   .superRefine((e, ctx) => {
+    if (e.NODE_ENV === 'production') {
+      // Render's generateValue gives 64 characters; a short secret can be brute-forced offline.
+      if (e.JWT_SECRET.length < 32) ctx.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'JWT_SECRET must be at least 32 characters in production' });
+      if (e.CORS_ORIGIN.split(',').some((o) => o.trim() === '*' || !/^https:\/\//.test(o.trim()))) {
+        ctx.addIssue({ code: 'custom', path: ['CORS_ORIGIN'], message: 'CORS_ORIGIN must list https:// origins (no "*") in production' });
+      }
+    }
     if (e.SMS_MODE !== 'live') return;
     if (e.SMS_PROVIDER === 'africastalking' && (!e.AT_USERNAME || !e.AT_API_KEY)) {
       ctx.addIssue({ code: 'custom', path: ['AT_API_KEY'], message: 'AT_USERNAME and AT_API_KEY are needed when SMS_MODE=live' });

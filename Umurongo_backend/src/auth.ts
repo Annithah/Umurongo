@@ -10,14 +10,15 @@ export type StaffClaims = { kind: 'staff'; staffId: string; role: StaffRole; hos
 
 export function signStaff(s: Pick<Staff, 'id' | 'role' | 'hospitalId'>): string {
   const claims: StaffClaims = { kind: 'staff', staffId: s.id, role: s.role, hospitalId: s.hospitalId };
-  return jwt.sign(claims, env.JWT_SECRET, { expiresIn: '8h' });
+  return jwt.sign(claims, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '8h' });
 }
 
 export function verifyToken(token: string | undefined | null): StaffClaims | null {
   if (!token) return null;
   try {
-    const claims = jwt.verify(token, env.JWT_SECRET) as StaffClaims;
-    return claims.kind === 'staff' ? claims : null;
+    // Pin the algorithm: a token signed any other way (e.g. "alg": "none") is refused.
+    const claims = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as StaffClaims;
+    return claims?.kind === 'staff' && typeof claims.staffId === 'string' ? claims : null;
   } catch {
     return null;
   }

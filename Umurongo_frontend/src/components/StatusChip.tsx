@@ -6,9 +6,9 @@ type Tone = 'green' | 'amber' | 'red' | 'grey' | 'navy';
 
 const TONE: Record<Tone, { chip: string; dot: string }> = {
   green: { chip: 'bg-mint text-green-ink', dot: 'bg-green' },
-  amber: { chip: 'bg-amber-bg text-amber', dot: 'bg-amber' },
-  red: { chip: 'bg-red-bg text-red', dot: 'bg-red' },
-  grey: { chip: 'bg-grey-bg text-grey', dot: 'bg-grey' },
+  amber: { chip: 'bg-amber-bg text-amber-ink', dot: 'bg-amber' },
+  red: { chip: 'bg-red-bg text-red-ink', dot: 'bg-red' },
+  grey: { chip: 'bg-grey-bg text-grey-ink', dot: 'bg-grey' },
   navy: { chip: 'bg-sky text-navy', dot: 'bg-navy' },
 };
 

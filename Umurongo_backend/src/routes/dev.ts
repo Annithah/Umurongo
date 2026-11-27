@@ -9,7 +9,7 @@ import { mustStaff, requireStaff } from '../auth';
 import { h, HttpError } from '../http';
 import { emit } from '../realtime';
 import { handleInboundSms, smsSimulated } from '../sms/outbox';
-import { seedDemo } from '../seed-data';
+import { DEMO_FACILITY_IDS, seedDemo } from '../seed-data';
 import { callNext, currentTicketOf, finishTicket, referCurrent, registerWalkIn, startTicket } from '../services/queue';
 import { phone } from './schemas';
 
@@ -48,7 +48,7 @@ devRoutes.post(
   h(async (req, res) => {
     const body = z.object({ phone, text: z.string().trim().min(1).max(160) }).parse(req.body);
     if (!body.phone) throw new HttpError(400, 'phone: required');
-    res.json(await handleInboundSms(body.phone, body.text));
+    res.json(await handleInboundSms(body.phone, body.text, mustStaff(res).hospitalId)); // own hospital only
   }),
 );
 
@@ -73,7 +73,7 @@ async function advanceOne(staff: Staff & { department: Department | null }, depa
   if (current?.status === 'IN_CONSULTATION' && staff.department) {
     const next = nextStep(staff.department.kind, departments);
     if (next && next !== 'finish') {
-      await referCurrent(staff, next.id, null);
+      await referCurrent(staff, next.id);
       action = `${current.number} -> ${next.code}, `;
     } else {
       await finishTicket(staff);
@@ -128,6 +128,13 @@ devRoutes.post(
   '/dev/reset',
   requireStaff('HOSPITAL_ADMIN'),
   h(async (_req, res) => {
+    // The reset wipes every table. Allow it only on a demo database: the demo facilities alone,
+    // reset by an admin of one of them. A real facility on the same server can never be wiped from here.
+    const hospitals = await prisma.hospital.findMany({ select: { id: true } });
+    const demo = (id: string) => (DEMO_FACILITY_IDS as readonly string[]).includes(id);
+    if (!demo(mustStaff(res).hospitalId) || hospitals.some((x) => !demo(x.id))) {
+      throw new HttpError(403, 'Reset is only possible on the demo database');
+    }
     await seedDemo(prisma);
     emit.reset();
     res.json({ ok: true });

@@ -36,6 +36,41 @@ describe('SMS templates', () => {
     }
   }
 
+  // Real-style names (invented values) next to the synthetic worst case above.
+  const FACILITIES = ['Centre de Sante de Kicukiro', 'District Hospital of Nyarugenge'];
+  const DEPTS = { EN: 'Specialist consultation', RW: "Isuzumwa n'inzobere" } as const;
+  for (const language of LANGS) {
+    for (const hospital of FACILITIES) {
+      for (const template of SMS_TEMPLATES) {
+        it(`${template} (${language}) fits in 160 characters for "${hospital}"`, () => {
+          const sms = renderSms(template, language, {
+            ...sampleSmsVars(true),
+            ...longest(language),
+            hospital,
+            dept: DEPTS[language],
+            number: 'OPD-124',
+            code: 'UMR-4K7-92S',
+            link: 'https://umurongo.rw/t/k3J9xQ2mZp7Lr0aW5bYc1d',
+          });
+          expect(sms.text).not.toContain('undefined');
+          expect(sms.gsm7, sms.text).toBe(true);
+          expect(sms.length, sms.text).toBeLessThanOrEqual(SMS_MAX_LENGTH);
+        });
+      }
+    }
+  }
+
+  it('JOURNEY_STARTED and REFERRED carry the journey code', () => {
+    const vars = { ...sampleSmsVars(), wait: waitPhrase('EN', 25) };
+    expect(renderSms('JOURNEY_STARTED', 'EN', vars).text).toBe(
+      `Umurongo: Your code ${vars.code}. Ticket OPD-024, 4 ahead of you, about 25 min. Follow: ${vars.link}`,
+    );
+    expect(renderSms('REFERRED', 'EN', { ...vars, hospital: 'District Hospital Demo', dept: 'Laboratory' }).text).toBe(
+      `Umurongo: You are referred to District Hospital Demo, Laboratory. Show this code at reception: ${vars.code}`,
+    );
+    expect(renderSms('REFERRED', 'RW', vars).text).toContain(vars.code);
+  });
+
   it('renders the variables into the text', () => {
     const sms = renderSms('CALLED', 'EN', { number: 'OPD-024', room: 'Room 3' });
     expect(sms.text).toBe('Umurongo: It is your turn! OPD-024, please go to Room 3 now.');

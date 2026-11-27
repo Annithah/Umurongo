@@ -2,9 +2,10 @@
 // so a patient never pays for, or receives, a message split in two.
 import { en, type SmsVars } from './i18n/en';
 import { rw } from './i18n/rw';
+import { SAMPLE_JOURNEY_CODE } from './journey';
 import type { Language } from './types';
 
-export const SMS_TEMPLATES = ['JOINED', 'GET_READY', 'CALLED', 'NEXT_STEP', 'WAIT_CHANGED', 'FEEDBACK', 'DAY_CLOSED'] as const;
+export const SMS_TEMPLATES = ['JOINED', 'JOURNEY_STARTED', 'REFERRED', 'GET_READY', 'CALLED', 'NEXT_STEP', 'WAIT_CHANGED', 'FEEDBACK', 'DAY_CLOSED'] as const;
 export type SmsTemplate = (typeof SMS_TEMPLATES)[number];
 
 export const SMS_MAX_LENGTH = 160;
@@ -18,6 +19,7 @@ export const SMS_FIELD_LIMITS = {
   departmentName: 36,
   roomName: 24,
   hospitalName: 36,
+  journeyCode: 11, // UMR-XXX-XXX
   link: 48,
   count: 3, // people ahead, minutes
 } as const;
@@ -82,18 +84,20 @@ export function sampleSmsVars(worstCase = false): Required<SmsVars> {
   if (!worstCase) {
     return {
       number: 'OPD-024',
+      code: SAMPLE_JOURNEY_CODE,
       ahead: 4,
       wait: 'about 25 min',
       room: 'Room 3',
       dept: 'General consultation',
       link: 'https://umurongo.rw/t/k3J9xQ2mZp7Lr0aW5bYc1d',
-      hospital: 'Masaka Hospital',
+      hospital: 'District Hospital Demo',
       day: 'tomorrow',
       time: '07:00',
     };
   }
   return {
     number: 'ABCD-999',
+    code: 'UMR-' + 'X'.repeat(3) + '-' + 'X'.repeat(3),
     ahead: 999,
     wait: '',
     room: 'R'.repeat(L.roomName),
