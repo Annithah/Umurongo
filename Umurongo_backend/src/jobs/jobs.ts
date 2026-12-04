@@ -34,7 +34,8 @@ export async function runJob<T extends Prisma.InputJsonValue>(job: JobName, fn: 
  * Ticket numbers, codes and timestamps stay for analytics.
  */
 export async function retention(now = new Date(), hospitalId?: string) {
-  const hospitals = await prisma.hospital.findMany({ where: hospitalId ? { id: hospitalId } : {}, select: { id: true, retentionDays: true } });
+  // Fixed order, so the same run always writes the same audit rows (one per facility with removals).
+  const hospitals = await prisma.hospital.findMany({ where: hospitalId ? { id: hospitalId } : {}, select: { id: true, retentionDays: true }, orderBy: { id: 'asc' } });
   const summary = { journeys: 0, smsMessages: 0, inboundSms: 0 };
   for (const h of hospitals) {
     const cutoff = new Date(now.getTime() - h.retentionDays * 86_400_000);

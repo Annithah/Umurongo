@@ -80,6 +80,8 @@ enum StaffStatus {
 }
 
 enum DepartmentKind {
+  RECEPTION
+  TRIAGE
   CONSULTATION
   LAB
   CASHIER
@@ -123,6 +125,36 @@ enum TicketStatus {
   NO_SHOW
   CANCELLED
   CLOSED
+  // Lab results loop (status only, never result content).
+  RESULTS_PROCESSING
+  RESULTS_READY
+}
+
+/** How the patient came: administrative route only, never clinical priority. */
+enum ArrivalPathway {
+  DIRECT
+  REFERRED
+}
+
+/** Insurance TYPE only. Never an insurance number. */
+enum InsuranceType {
+  MUTUELLE
+  RAMA
+  MMI
+  PRIVATE
+  NONE
+}
+
+enum CheckInChannel {
+  DESK
+  QR
+  USSD
+}
+
+/** Where a patient returning with lab results joins the room's line. */
+enum ReturnPlacement {
+  AFTER_CURRENT
+  END
 }
 
 enum SmsStatus {
@@ -155,6 +187,11 @@ model Hospital {
   // Journeys across facilities: how a referred patient joins the queue, and how long a code stays valid.
   referralPriority      ReferralPriority @default(NONE)
   codeValidityDays      Int              @default(14)
+  // Short numeric code on the facility poster (QR check-in and USSD), e.g. "101".
+  shortCode             String?          @unique
+  // Daily visit number counter: one visit number per visit at this facility (reset each day).
+  visitCounter          Int              @default(0)
+  visitCounterDate      DateTime         @default(now()) @db.Date
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
 
@@ -195,6 +232,8 @@ model Department {
   // Daily ticket counter: reset when counterDate is not today (see packages/shared queue rules).
   dailyCounter   Int            @default(0)
   counterDate    DateTime       @default(now()) @db.Date
+  // Consultation rooms: where a patient returning with lab results joins the room's line.
+  returnPlacement ReturnPlacement @default(AFTER_CURRENT)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -212,6 +251,8 @@ model Room {
   hospitalId   String
   departmentId String?
   name         String
+  // Last tie-break of room assignment (lowest number first). Read from the name when empty.
+  number       Int?
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -219,6 +260,7 @@ model Room {
   hospital   Hospital    @relation(fields: [hospitalId], references: [id])
   department Department? @relation(fields: [departmentId], references: [id])
   staff      Staff[]
+  tickets    Ticket[]
 
   @@unique([hospitalId, name])
 }
@@ -270,6 +312,10 @@ model Journey {
   phoneRemovedAt      DateTime?
   language            Language        @default(RW)
   status              JourneyStatus   @default(ACTIVE)
+  // Check-in details: administrative route only, never clinical priority. Insurance TYPE only.
+  arrivalPathway      ArrivalPathway  @default(DIRECT)
+  insurance           InsuranceType?
+  checkInChannel      CheckInChannel  @default(DESK)
   startHospitalId     String
   startedAt           DateTime        @default(now())
   finishedAt          DateTime?
@@ -349,7 +395,12 @@ model Ticket {
   journeyId        String
   // Random, unguessable token for the patient link /t/:token (no login).
   publicToken      String         @unique
-  number           String // e.g. "OPD-024"
+  number           String // e.g. "OPD-024" (internal, staff screens)
+  // The visit number patients see, e.g. 21: the same on every ticket of this visit at this facility.
+  visitNumber      Int?
+  // Consultation room chosen at triage, or the room a patient returns to with results.
+  roomId           String?
+  returning        Boolean        @default(false)
   displayName      String // first name or initials only (the phone number is on the journey)
   language         Language       @default(RW)
   priority         Priority       @default(NORMAL)
@@ -381,6 +432,7 @@ model Ticket {
   childTickets   Ticket[]     @relation("TicketParent")
   journey        Journey      @relation(fields: [journeyId], references: [id])
   referral       Referral?    @relation("TicketReferral", fields: [referralId], references: [id])
+  room           Room?        @relation(fields: [roomId], references: [id])
   referralsMade  Referral[]   @relation("ReferralFromTicket")
   auditLogs      AuditLog[]
   smsMessages    SmsMessage[]
@@ -391,6 +443,7 @@ model Ticket {
   // Hot paths (Sprint 5 load test): a staff member's current patient, and live counts per hospital.
   @@index([staffId, status])
   @@index([hospitalId, status])
+  @@index([roomId, status])
 }
 
 /**

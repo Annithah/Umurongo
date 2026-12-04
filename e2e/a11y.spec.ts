@@ -64,6 +64,8 @@ test('patient page and TV', async ({ page, request }) => {
 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/tv');
+  await check(page, 'TV facility choice');
+  await page.goto('/tv/dh-demo');
   await check(page, 'TV');
 });
 

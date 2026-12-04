@@ -3,24 +3,30 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Staff } from '@prisma/client';
-import { kigaliDate, kigaliMidnight, type DepartmentQueue, type MyQueueView, type RegisterResult } from '@umurongo/shared';
+import { kigaliDate, kigaliMidnight, roomCallOrder, type DepartmentQueue, type MyQueueView, type RegisterResult } from '@umurongo/shared';
 import { prisma } from '../db';
 import { patientUrl } from '../env';
 import { mustStaff, requireStaff } from '../auth';
 import { h, HttpError, notFound } from '../http';
 import {
+  assignFromTriage,
   callAgain,
   callNext,
   cancelTicket,
   currentTicketOf,
   finishTicket,
+  labResultsReady,
+  labServiceDone,
   markNoShow,
   referCurrent,
   reorder,
   setPriority,
+  roomChoices,
+  roomLoads,
   setStaffStatus,
   startJourney,
   startTicket,
+  transferRoom,
 } from '../services/queue';
 import {
   departmentSummaries,
@@ -33,7 +39,7 @@ import {
   toStaffPublic,
   waitingLineLive,
 } from '../services/views';
-import { idParam, priority, priorityReason, reason, statusBody, walkInBody } from './schemas';
+import { assignRoomBody, idParam, priority, priorityReason, reason, roomsQuery, statusBody, transferRoomBody, walkInBody } from './schemas';
 
 export const staffRoutes = Router();
 
@@ -199,22 +205,37 @@ staffRoutes.post(
 export async function myQueue(staff: Staff): Promise<MyQueueView> {
   if (!staff.departmentId) throw new HttpError(400, 'You are not assigned to a department. Ask an admin.');
   const since = kigaliMidnight(kigaliDate());
-  const [me, current, line, todayCount, hospital, targets] = await Promise.all([
+  const departmentId = staff.departmentId;
+  const [me, current, line, todayCount, hospital, targets, department, room, facilities] = await Promise.all([
     staffMe(staff.id),
     currentTicketOf(staff.id),
-    waitingLineLive(staff.departmentId),
-    prisma.ticket.count({ where: { staffId: staff.id, status: { in: ['DONE', 'REFERRED'] }, finishedAt: { gte: since } } }),
+    waitingLineLive(departmentId),
+    prisma.ticket.count({ where: { staffId: staff.id, status: { in: ['DONE', 'REFERRED', 'RESULTS_PROCESSING', 'RESULTS_READY'] }, finishedAt: { gte: since } } }),
     hospitalOf(staff.hospitalId),
-    prisma.department.findMany({ where: { hospitalId: staff.hospitalId, id: { not: staff.departmentId } }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] }),
+    prisma.department.findMany({ where: { hospitalId: staff.hospitalId, id: { not: departmentId }, kind: { not: 'RECEPTION' } }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] }),
+    prisma.department.findUniqueOrThrow({ where: { id: departmentId } }),
+    prisma.staff.findUniqueOrThrow({ where: { id: staff.id }, select: { roomId: true } }),
+    prisma.hospital.findMany({ where: { id: { not: staff.hospitalId } }, include: { departments: { where: { kind: { notIn: ['RECEPTION', 'TRIAGE'] } }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] } }, orderBy: { name: 'asc' } }),
+  ]);
+  const [processing, rooms] = await Promise.all([
+    department.kind === 'LAB'
+      ? prisma.ticket.findMany({ where: { departmentId, status: 'RESULTS_PROCESSING' }, include: ticketInclude, orderBy: { finishedAt: 'asc' } })
+      : Promise.resolve([]),
+    department.kind === 'CONSULTATION' ? roomLoads(departmentId) : Promise.resolve([]),
   ]);
   const { email: _email, hospital: _hospital, ...publicMe } = me;
   return {
     me: publicMe,
+    departmentKind: department.kind,
     current: current ? toQueueEntry(current) : null,
-    queue: line.map(toQueueEntry),
+    // What "Call next" would call, in order: this room's patients, then the general line.
+    queue: roomCallOrder(line, staff.id, room.roomId).map(toQueueEntry),
+    processing: processing.map(toQueueEntry),
     todayCount,
     graceMinutes: hospital.graceMinutes,
     nextStepTargets: targets.map((d) => ({ id: d.id, code: d.code, nameEn: d.nameEn, kind: d.kind, isOpen: d.isOpen })),
+    otherRooms: rooms.filter((r) => r.roomId !== room.roomId).map((r) => ({ id: r.roomId, name: r.name, doctorName: r.doctorName ?? null, doctorStatus: r.doctorStatus })),
+    referralTargets: facilities.map((f) => ({ id: f.id, name: f.name, type: f.type, departments: f.departments.map((d) => ({ id: d.id, code: d.code, nameEn: d.nameEn, isOpen: d.isOpen })) })),
   };
 }
 
@@ -279,5 +300,61 @@ staffRoutes.post(
     if (!current) throw new HttpError(409, 'You have no called patient');
     await callAgain(current.id, staff);
     res.json(await myQueue(staff));
+  }),
+);
+
+// ─── Triage, rooms and the lab results loop ─────────────────────────────────
+
+/** Triage: the room suggestion (assignRoom) with its reason, and every room with its load. */
+staffRoutes.get(
+  '/me/rooms',
+  SERVING,
+  h(async (req, res) => {
+    const { departmentId } = roomsQuery.parse(req.query);
+    res.json(await roomChoices(mustStaff(res), departmentId));
+  }),
+);
+
+/** Triage: send the patient being served to a consultation room. Another room than the suggestion needs a reason. */
+staffRoutes.post(
+  '/me/assign-room',
+  SERVING,
+  h(async (req, res) => {
+    const staff = mustStaff(res);
+    const child = await assignFromTriage(staff, assignRoomBody.parse(req.body));
+    res.json({ assigned: toQueueEntry(child), ...(await myQueue(staff)) });
+  }),
+);
+
+/** Consultation: send the patient being served to another room of the department (reason required). */
+staffRoutes.post(
+  '/me/transfer-room',
+  SERVING,
+  h(async (req, res) => {
+    const staff = mustStaff(res);
+    const child = await transferRoom(staff, transferRoomBody.parse(req.body));
+    res.json({ assigned: toQueueEntry(child), ...(await myQueue(staff)) });
+  }),
+);
+
+/** Lab: the sample is taken; results are processed (status only). */
+staffRoutes.post(
+  '/me/service-done',
+  SERVING,
+  h(async (_req, res) => {
+    const staff = mustStaff(res);
+    await labServiceDone(staff);
+    res.json(await myQueue(staff));
+  }),
+);
+
+/** Lab: results are ready; the patient returns to the same consultation room. */
+staffRoutes.post(
+  '/tickets/:id/results-ready',
+  SERVING,
+  h(async (req, res) => {
+    const staff = mustStaff(res);
+    const back = await labResultsReady(staff, idParam.parse(req.params).id);
+    res.json({ returning: toQueueEntry(back), ...(await myQueue(staff)) });
   }),
 );

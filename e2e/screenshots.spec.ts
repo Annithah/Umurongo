@@ -30,7 +30,9 @@ test('screens', async ({ browser, request }) => {
   const reception = await staff(browser, 'reception@dh.demo', '/staff/reception', 'staff-reception');
   await reception.getByLabel('Display name').fill('Aline');
   await reception.getByLabel('Phone (optional, for SMS)').fill('0788 123 456');
-  await reception.getByRole('button', { name: 'Register', exact: true }).click();
+  await reception.getByRole('radiogroup', { name: 'ID shown' }).getByRole('radio', { name: 'Shown' }).click();
+  await reception.getByRole('radiogroup', { name: 'Insurance card shown' }).getByRole('radio', { name: 'Shown' }).click();
+  await reception.getByRole('button', { name: /Issue visit ticket/ }).click();
   await expect(reception.getByRole('link', { name: 'Open patient page' })).toBeVisible();
   await reception.screenshot({ path: `${dir}/staff-reception-result.png`, fullPage: true });
   const patientUrl = new URL((await reception.getByRole('link', { name: 'Open patient page' }).getAttribute('href'))!).pathname;
@@ -41,6 +43,13 @@ test('screens', async ({ browser, request }) => {
   await doctor.getByRole('button', { name: /call next/i }).click();
   await expect(doctor.getByTestId('current-number')).toBeVisible();
   await doctor.screenshot({ path: `${dir}/staff-my-queue-called.png`, fullPage: true });
+  // V3 desks: triage with the room suggestion, the lab with results being processed.
+  const nurse = await staff(browser, 'triage@dh.demo', '/staff/my-queue', 'staff-triage');
+  await nurse.getByRole('button', { name: /call next/i }).click();
+  await nurse.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(nurse.getByTestId('room-suggestion')).toBeVisible();
+  await nurse.screenshot({ path: `${dir}/staff-triage-assign-room.png`, fullPage: true });
+  await staff(browser, 'diane@dh.demo', '/staff/my-queue', 'staff-lab');
   await staff(browser, 'admin@dh.demo', '/staff/analytics', 'staff-analytics');
   await staff(browser, 'admin@dh.demo', '/staff/admin/sms-templates', 'staff-sms-templates');
 

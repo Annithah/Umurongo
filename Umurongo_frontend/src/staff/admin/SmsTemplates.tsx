@@ -8,10 +8,13 @@ import { Chip } from '../../components/StatusChip';
 import { PageHeader } from '../common';
 
 const WHEN: Record<string, string> = {
-  JOINED: 'Registered at reception (with the patient link)',
+  JOURNEY_STARTED: 'Checked in at reception: journey code, visit number and patient link',
+  REFERRED: 'Referred to another facility: code, destination and what to bring',
   GET_READY: 'A few people ahead (queue setting "get ready")',
   CALLED: 'Called by a doctor or counter',
   NEXT_STEP: 'Sent to the lab, cashier or pharmacy',
+  ROOM_ASSIGNED: 'Triage assigned a consultation room',
+  RESULTS_READY: 'Lab results are ready: go back to the same room (status only, never the results)',
   WAIT_CHANGED: 'No one is left to serve the line, or someone is back',
   FEEDBACK: 'Visit finished (if feedback SMS is on)',
   DAY_CLOSED: 'Department closed for the day with the patient still waiting',

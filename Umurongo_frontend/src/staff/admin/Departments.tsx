@@ -9,6 +9,8 @@ import { OpenChip } from '../../components/StatusChip';
 import { PageHeader, useAction } from '../common';
 
 const KIND_LABEL: Record<DepartmentKind, string> = {
+  RECEPTION: 'Reception',
+  TRIAGE: 'Triage',
   CONSULTATION: 'Consultation',
   LAB: 'Laboratory',
   CASHIER: 'Cashier',
@@ -33,6 +35,7 @@ const EMPTY: Draft = {
   requirementsEn: '',
   requirementsRw: '',
   showOnTv: true,
+  returnPlacement: 'AFTER_CURRENT',
   sortOrder: 100,
 };
 
@@ -181,6 +184,23 @@ function DepartmentDialog({ id, initial, onClose }: { id?: string; initial: Draf
             <input type="checkbox" className="h-5 w-5" checked={d.showOnTv} onChange={(e) => set('showOnTv', e.target.checked)} /> Show on the waiting-room TV
           </label>
         </div>
+        {d.kind === 'CONSULTATION' && (
+          <fieldset>
+            <legend className="label">A patient returning with lab results joins the room's line</legend>
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Returning patients">
+              {(
+                [
+                  ['AFTER_CURRENT', 'Right after the patient being seen (default)'],
+                  ['END', 'At the end, like a new patient'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} type="button" role="radio" aria-checked={d.returnPlacement === v} className={`choice ${d.returnPlacement === v ? 'choice-on' : ''}`} onClick={() => set('returnPlacement', v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <div className="flex justify-end gap-2 border-t border-line pt-4">
           <button type="button" className="btn-secondary" onClick={onClose}>
             Cancel

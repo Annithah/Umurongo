@@ -63,7 +63,11 @@ describeDb('jobs', () => {
       // The run is logged, and the audit log says what was removed.
       const run = await prisma.jobRun.findFirstOrThrow({ where: { job: 'retention' } });
       expect(run).toMatchObject({ ok: true, summary: { journeys: 2, smsMessages: 1, inboundSms: 1 } });
-      expect(await prisma.auditLog.count({ where: { action: 'RETENTION_RUN' } })).toBe(1);
+      // One audit row per facility that had something to remove; together they add up to the run.
+      const rows = await prisma.auditLog.findMany({ where: { action: 'RETENTION_RUN' } });
+      expect(rows.length).toBeGreaterThanOrEqual(1);
+      const total = (k: string) => rows.reduce((n, r) => n + ((r.detail as Record<string, number>)[k] ?? 0), 0);
+      expect({ journeys: total('journeys'), smsMessages: total('smsMessages'), inboundSms: total('inboundSms') }).toEqual({ journeys: 2, smsMessages: 1, inboundSms: 1 });
 
       // Running again finds nothing new; a day later the recently closed one is past 30 days too.
       expect((await retention(NOW)).journeys).toBe(0);
@@ -105,7 +109,7 @@ describeDb('jobs', () => {
       expect(t.status).toBe('CLOSED');
       expect((await prisma.ticket.findFirstOrThrow({ where: { number: 'OPD-018', hospitalId: HOSPITAL_ID } })).status).toBe('IN_CONSULTATION');
       const sms = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: t.id, template: 'DAY_CLOSED' } });
-      expect(sms.body).toBe(`Umurongo: General consultation has closed for today and ticket ${t.number} has ended. We open again tomorrow at 07:00.`);
+      expect(sms.body).toBe(`Umurongo: General consultation has closed for today and ticket ${t.visitNumber} has ended. We open again tomorrow at 07:00.`);
 
       const page = await api.get(`/api/public/tickets/${t.publicToken}`).redirects(1);
       expect(page.body.status).toBe('CLOSED');

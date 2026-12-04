@@ -1,23 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, LogIn } from 'lucide-react';
 import { en } from '@umurongo/shared';
 import { api, errorMessage, session } from '../lib/api';
 import { Field } from '../components/ui';
 
 const DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
-// Invented demo accounts. Health centre first: that is where the demo journey starts.
-const DEMO_ACCOUNTS = [
-  { email: 'reception@cs.demo', label: 'Health centre reception', name: 'Clarisse Nyirahabimana' },
-  { email: 'nurse@cs.demo', label: 'Health centre nurse', name: 'Jean Paul Hakizimana' },
-  { email: 'reception@dh.demo', label: 'Hospital reception', name: 'Josiane Mutoni' },
-  { email: 'claudine@dh.demo', label: 'Doctor, OPD Room 3', name: 'Dr. Claudine Uwase' },
-  { email: 'eric@dh.demo', label: 'Doctor, OPD Room 5', name: 'Dr. Eric Habimana' },
-  { email: 'diane@dh.demo', label: 'Laboratory', name: 'Diane Uwera' },
-  { email: 'cashier@dh.demo', label: 'Cashier', name: 'Aimable Habineza' },
-  { email: 'samuel@dh.demo', label: 'Pharmacy', name: 'Samuel Nkurunziza' },
-  { email: 'admin@dh.demo', label: 'Hospital admin', name: 'Dr. Jeanne Mukamazimpaka' },
-];
 
 export default function Login() {
   const queryClient = useQueryClient();
@@ -25,6 +13,8 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Demo sign-in buttons: the seeded (invented) accounts, read from the database through the API.
+  const accounts = useQuery({ queryKey: ['demoAccounts'], queryFn: api.demoAccounts, enabled: DEMO, retry: false });
 
   async function signIn(e?: FormEvent, account?: { email: string; password: string }) {
     e?.preventDefault();
@@ -85,17 +75,24 @@ export default function Login() {
             </button>
           </form>
 
-          {DEMO && (
+          {DEMO && !!accounts.data?.length && (
             <div className="mt-8">
               <p className="label">Demo accounts (password demo1234)</p>
-              <div className="grid gap-2">
-                {DEMO_ACCOUNTS.map((a) => (
-                  <button key={a.email} className="btn-secondary btn-sm justify-between" disabled={busy} onClick={() => signIn(undefined, { email: a.email, password: 'demo1234' })}>
-                    <span>{a.name}</span>
-                    <span className="font-semibold text-muted">{a.label}</span>
-                  </button>
-                ))}
-              </div>
+              {[...new Set(accounts.data.map((a) => a.facility))].map((facility) => (
+                <div key={facility} className="mb-3">
+                  <p className="mb-1 text-sm font-bold text-navy">{facility}</p>
+                  <div className="grid gap-2">
+                    {accounts.data
+                      .filter((a) => a.facility === facility)
+                      .map((a) => (
+                        <button key={a.email} className="btn-secondary btn-sm justify-between gap-2" disabled={busy} onClick={() => signIn(undefined, { email: a.email, password: 'demo1234' })}>
+                          <span>{a.name}</span>
+                          <span className="truncate font-semibold text-muted">{a.label}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

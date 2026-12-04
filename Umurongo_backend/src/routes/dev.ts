@@ -15,6 +15,32 @@ import { phone } from './schemas';
 
 export const devRoutes = Router();
 
+/**
+ * The demo sign-in buttons: the invented accounts of the seeded demo facilities, read from the
+ * database (no account list in the web app). Only where dev routes are mounted (never in a
+ * production build without DEMO_MODE). Names and emails of invented staff only, no patients.
+ */
+devRoutes.get(
+  '/dev/demo-accounts',
+  h(async (_req, res) => {
+    const staff = await prisma.staff.findMany({
+      where: { hospitalId: { in: [...DEMO_FACILITY_IDS] }, active: true, role: { not: 'SYSTEM_ADMIN' }, email: { endsWith: '.demo' }, passwordHash: { not: null } },
+      include: { hospital: true, department: true, room: true },
+    });
+    const facilityOrder = (id: string) => DEMO_FACILITY_IDS.indexOf(id as (typeof DEMO_FACILITY_IDS)[number]);
+    const roleOrder = ['RECEPTIONIST', 'CLINICIAN', 'COUNTER', 'HOSPITAL_ADMIN'];
+    staff.sort((a, b) => facilityOrder(a.hospitalId) - facilityOrder(b.hospitalId) || roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role) || (a.department?.sortOrder ?? 0) - (b.department?.sortOrder ?? 0) || a.fullName.localeCompare(b.fullName));
+    res.json(
+      staff.map((s) => ({
+        email: s.email,
+        name: s.fullName,
+        facility: s.hospital.name,
+        label: [s.role === 'HOSPITAL_ADMIN' ? 'Admin' : s.role === 'RECEPTIONIST' ? 'Reception' : s.title || s.role, s.department?.nameEn, s.room?.name].filter(Boolean).join(', '),
+      })),
+    );
+  }),
+);
+
 devRoutes.get(
   '/dev/sms',
   requireStaff('RECEPTIONIST'),

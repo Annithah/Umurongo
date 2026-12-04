@@ -106,6 +106,12 @@ function StatusSection({
       <section className="card overflow-hidden" aria-label={t.ticket.status[ticket.status]} data-state="waiting">
         <div className="p-5">
           <h2 className="text-xl font-black text-navy">{t.ticket.status[ticket.status]}</h2>
+          {ticket.room && (
+            <p className="mt-1 flex items-center gap-1.5 text-lg font-bold text-ink" data-testid="assigned-room">
+              <MapPin size={18} className="text-navy" aria-hidden /> {t.ticket.yourRoom(ticket.room)}
+            </p>
+          )}
+          {ticket.returning && <p className="mt-1 font-semibold text-green-ink">{t.ticket.returningText}</p>}
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-sky p-3">
               <Users size={20} className="text-navy" aria-hidden />
@@ -186,6 +192,17 @@ function StatusSection({
             </button>
           </>
         )}
+      </section>
+    );
+  }
+
+  if (ticket.status === 'RESULTS_PROCESSING' || ticket.status === 'RESULTS_READY') {
+    // Status words only: the page never shows what the results say.
+    return (
+      <section className="card border-2 border-navy/20 bg-sky p-5" data-state="results">
+        <h2 className="text-xl font-black text-navy">{t.ticket.status[ticket.status]}</h2>
+        {ticket.status === 'RESULTS_PROCESSING' && <p className="mt-1 text-ink">{t.ticket.resultsProcessingText}</p>}
+        <AlertsButton on={alertsOn} onEnable={onEnableAlerts} inline />
       </section>
     );
   }

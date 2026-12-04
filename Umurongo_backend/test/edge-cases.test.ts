@@ -5,7 +5,7 @@ import { kigaliToday } from '../src/time';
 import { DEMO_PASSWORD } from '../src/seed-data';
 import { api, as, bearer, describeDb, dept, prisma, reseed, walkIn } from './helpers';
 
-const OPD_DOCTORS = ['staff-uwase', 'staff-habimana', 'staff-mukamana', 'staff-niyonzima'];
+const OPD_DOCTORS = ['staff-uwase', 'staff-habimana', 'staff-mukamana', 'staff-niyonzima', 'staff-nshimiyimana'];
 
 /** Empties the OPD line and finishes the two patients in consultation, so a test starts clean. */
 async function emptyOpd() {
@@ -114,7 +114,7 @@ describeDb('edge cases', () => {
 
       // Each patient page shows only its own ticket.
       const pageA = await api.get(`/api/public/tickets/${a.ticket.publicToken}`).redirects(1);
-      expect(pageA.body.number).toBe(a.ticket.number);
+      expect(pageA.body.number).toBe(a.ticket.displayNumber); // the visit number patients see
       expect(JSON.stringify(pageA.body)).not.toContain('Kalisa');
     });
   });
@@ -159,7 +159,7 @@ describeDb('edge cases', () => {
       // The first link still leads the patient on: each page points to the next ticket.
       for (let i = 0; i < tickets.length - 1; i++) {
         const page = await api.get(`/api/public/tickets/${tickets[i].publicToken}`).redirects(1);
-        expect(page.body.nextTicket.number).toBe(tickets[i + 1].number);
+        expect(page.body.nextTicket.number).toBe(String(tickets[i + 1].visitNumber)); // the same visit number all along
       }
       const visit = await prisma.journey.findUniqueOrThrow({ where: { id: tickets[0].journeyId } });
       expect(visit.finishedAt).not.toBeNull();
@@ -176,7 +176,7 @@ describeDb('edge cases', () => {
       const t = await prisma.ticket.findUniqueOrThrow({ where: { id: only.ticket.id } });
       expect(t.status).toBe('CALLED');
       expect(await prisma.auditLog.count({ where: { ticketId: t.id, action: 'CALLED' } })).toBe(1);
-      expect(await prisma.callLog.count({ where: { ticketNumber: t.number } })).toBe(1);
+      expect(await prisma.callLog.count({ where: { ticketNumber: String(t.visitNumber) } })).toBe(1);
     });
 
     it('never calls two patients for one clinician who double-clicks', async () => {

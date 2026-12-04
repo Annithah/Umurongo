@@ -4,17 +4,17 @@
 // Privacy: no response here carries a phone number except the reception ticket entry of the
 // facility's own new ticket (as on the queue board). Code lookup never returns one, not even masked.
 import { Router } from 'express';
-import type { StartJourneyResult } from '@umurongo/shared';
+import type { DeskCheckInResult } from '@umurongo/shared';
 import { mustStaff, requireStaff } from '../auth';
 import { patientUrl } from '../env';
 import { h, HttpError } from '../http';
 import { rateLimit } from '../rate-limit';
-import { lookupJourney, updateReadyCheck } from '../services/journeys';
+import { completeVisit, lookupJourney, updateReadyCheck } from '../services/journeys';
 import { mustCurrentTicket, referCurrent, startJourney } from '../services/queue';
 import { arriveJourney, incomingReferrals, referToFacility } from '../services/referrals';
 import { toQueueEntry, toReceptionEntry } from '../services/views';
 import { myQueue } from './staff';
-import { idParam, incomingQuery, lookupQuery, readyCheckBody, referralBody, startJourneyBody } from './schemas';
+import { completeVisitBody, idParam, incomingQuery, lookupQuery, readyCheckBody, referralBody, startJourneyBody } from './schemas';
 
 export const journeyRoutes = Router();
 
@@ -31,8 +31,11 @@ journeyRoutes.post(
   RECEPTION,
   h(async (req, res) => {
     const input = startJourneyBody.parse(req.body);
-    const r = await startJourney(mustStaff(res), input);
-    const body: StartJourneyResult = {
+    const r = await startJourney(mustStaff(res), { ...input, checkInChannel: 'DESK' });
+    const body: DeskCheckInResult = {
+      visitNumber: r.visitNumber,
+      arrivalPathway: r.journey.arrivalPathway,
+      insurance: r.journey.insurance ?? 'NONE',
       code: r.journey.code,
       token: r.journey.token,
       ticket: toReceptionEntry(r.ticket),
@@ -102,5 +105,19 @@ journeyRoutes.post(
     if (!body.reasonCategory) throw new HttpError(400, 'reasonCategory: choose a reason for the referral');
     const referral = await referToFacility(staff, id, { toHospitalId: body.toHospitalId, toDepartmentId: body.toDepartmentId, reasonCategory: body.reasonCategory });
     res.status(201).json({ referral, referredTo: null, ...(await myQueue(staff)) });
+  }),
+);
+
+/**
+ * Visit complete, closed by staff (e.g. the patient left before the pharmacy). Waiting tickets here
+ * are cancelled with the reason; refused while the patient is being served or results are pending.
+ */
+journeyRoutes.post(
+  '/journeys/:id/complete',
+  requireStaff('RECEPTIONIST', 'CLINICIAN', 'COUNTER'),
+  h(async (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const { reason } = completeVisitBody.parse(req.body);
+    res.json(await completeVisit(mustStaff(res), id, reason));
   }),
 );

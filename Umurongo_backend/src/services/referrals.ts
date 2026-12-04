@@ -3,6 +3,7 @@
 // registration and no new Ready Check. (Inside one facility a next-step ticket is used instead.)
 import type { ReferralReason, Staff } from '@prisma/client';
 import {
+  displayNumber,
   estimateWaitMinutes,
   kigaliDate,
   kigaliMidnight,
@@ -13,12 +14,13 @@ import {
   type ReferralView,
 } from '@umurongo/shared';
 import { prisma } from '../db';
+import { patientUrl } from '../env';
 import { HttpError, notFound } from '../http';
 import { emit } from '../realtime';
 import { sendTemplate } from '../sms/outbox';
 import { audit } from './audit';
 import { checkExpiry, journeyInclude, mustBeOpen, readyCheckView, referralView, touchJourney, visibleJourney } from './journeys';
-import { afterQueueChange, autoStatus, createTicket, deptName, emitTicket, mustCurrentTicket } from './queue';
+import { afterQueueChange, autoStatus, createTicket, deptName, emitTicket, mustCurrentTicket, nextVisitNumber } from './queue';
 import { avgMinutesOf, hospitalOf, servingStaffCount, toReceptionEntry, waitingOrder } from './views';
 
 const DAY_MS = 86_400_000;
@@ -83,7 +85,7 @@ export async function referToFacility(
     hospitalId: staff.hospitalId,
     ticket: { id: t.id, journey },
     template: 'REFERRED',
-    vars: { number: t.number, hospital: toHospital.name, dept: deptName(target, journey.language), code: journey.code },
+    vars: { number: displayNumber(t), hospital: toHospital.name, dept: deptName(target, journey.language), code: journey.code },
   });
   await autoStatus(staff, 'AVAILABLE');
   await emitTicket({ ...t, status: 'REFERRED' });
@@ -132,6 +134,8 @@ export async function arriveJourney(staff: Staff, journeyId: string, now = new D
       priorityReason: placed.priority === fromTicket?.priority ? fromTicket.priorityReason : 'NONE',
       channel: 'REFERRAL',
       referralId: pending.id,
+      // A new visit at this facility: its own visit number here (no new registration, same code).
+      visitNumber: await nextVisitNumber(staff.hospitalId),
       actorId: staff.id,
       auditAction: 'REFERRAL_ARRIVED',
       auditDetail: { referralId: pending.id, fromHospital: pending.fromHospitalId, journeyCode: journey.code },
@@ -149,7 +153,7 @@ export async function arriveJourney(staff: Staff, journeyId: string, now = new D
   emit.referralArrived(pending.fromHospitalId, pending.id);
   await afterQueueChange(department);
   const referral = await prisma.referral.findUniqueOrThrow({ where: { id: pending.id }, include: referralInclude });
-  return { referral: referralView(referral), ticket: toReceptionEntry(ticket), peopleAhead: ticket.aheadAtJoin, estimateMinutes: estimate };
+  return { referral: referralView(referral), patientUrl: patientUrl(journey.token), ticket: toReceptionEntry(ticket), peopleAhead: ticket.aheadAtJoin, estimateMinutes: estimate };
 }
 
 /**

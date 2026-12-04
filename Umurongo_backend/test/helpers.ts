@@ -6,10 +6,26 @@ import { createApp } from '../src/app';
 import { prisma } from '../src/db';
 import { DEMO_PASSWORD, seedDemo } from '../src/seed-data';
 
-export const dbReachable = await prisma.$queryRaw`SELECT 1`.then(
-  () => true,
-  () => false,
-);
+/**
+ * Waits for the database: right after `npm run db:start` PostgreSQL may still be starting
+ * (recovery, "the database system is starting up"). One failed SELECT 1 must not fail a suite,
+ * so this retries for up to DB_WAIT_MS (default 30 s) before giving up.
+ */
+export async function waitForDatabase(maxMs = Number(process.env.DB_WAIT_MS ?? 30_000), stepMs = 500): Promise<boolean> {
+  const until = Date.now() + maxMs;
+  for (;;) {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return true;
+    } catch {
+      if (Date.now() >= until) return false;
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+  }
+}
+
+// A run that skips database tests on purpose does not wait.
+export const dbReachable = await waitForDatabase(process.env.SKIP_DB_TESTS === '1' ? 0 : undefined);
 export const skipDb = process.env.SKIP_DB_TESTS === '1';
 
 /**
@@ -45,6 +61,8 @@ export const EMAILS = {
   reception: 'reception@dh.demo',
   uwase: 'claudine@dh.demo',
   habimana: 'eric@dh.demo',
+  didier: 'didier@dh.demo',
+  triage: 'triage@dh.demo',
   lab: 'diane@dh.demo',
   cashier: 'cashier@dh.demo',
   pharmacy: 'samuel@dh.demo',
@@ -91,7 +109,7 @@ export async function walkIn(body: Record<string, unknown>) {
   const opd = await dept('OPD');
   const res = await api.post('/api/walk-ins').set(await as('reception')).send({ departmentId: opd.id, displayName: 'Aline', ...body });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
-  return res.body as { ticket: { id: string; number: string; publicToken: string; phone: string | null }; peopleAhead: number; estimateMinutes: number | null; patientUrl: string };
+  return res.body as { ticket: { id: string; number: string; displayNumber: string; visitNumber: number | null; publicToken: string; phone: string | null }; peopleAhead: number; estimateMinutes: number | null; patientUrl: string };
 }
 
 /** Moves a called ticket's call time into the past (to test the no-show grace period). */

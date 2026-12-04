@@ -81,7 +81,7 @@ describeDb('journeys API', () => {
       // The patient page shows the referral on its way.
       const onTheWay = await api.get(`/api/public/journeys/${start.token}`);
       expect(onTheWay.status).toBe(200);
-      expect(onTheWay.body).toMatchObject({ code: start.code, journeyStatus: 'REFERRED', status: 'REFERRED', number: 'HC-012', referral: { status: 'SENT', to: { name: 'District Hospital Demo' } } });
+      expect(onTheWay.body).toMatchObject({ code: start.code, journeyStatus: 'REFERRED', status: 'REFERRED', number: '12', referral: { status: 'SENT', to: { name: 'District Hospital Demo' } } });
 
       // The health centre marks the referral letter as missing (it may change anything there).
       const hcCheck = await api.put(`/api/journeys/${journey.id}/ready-check`).set(await as('csReception')).send({ REFERRAL_LETTER: 'MISSING' });
@@ -157,7 +157,8 @@ describeDb('journeys API', () => {
       // 10. The patient page: one journey across both facilities, no phone number.
       const page = await api.get(`/api/public/journeys/${start.token}`);
       expect(page.status).toBe(200);
-      expect(page.body).toMatchObject({ code: start.code, journeyStatus: 'CLOSED', number: pharmacyNumber, status: 'DONE', referral: { status: 'ARRIVED' }, readyCheck: { status: 'COMPLETE' } });
+      // The patient sees the visit number at the hospital (21), not the internal PHA number.
+      expect(page.body).toMatchObject({ code: start.code, journeyStatus: 'CLOSED', number: '21', status: 'DONE', referral: { status: 'ARRIVED' }, readyCheck: { status: 'COMPLETE' } });
       expect(page.body.facilities.map((f: { id: string }) => f.id)).toEqual([HEALTH_CENTRE_ID, HOSPITAL_ID]);
       expect(page.body.timeline.map((t: { number: string; hospitalName: string }) => `${t.hospitalName}: ${t.number}`)).toEqual([
         'Centre de Sante Demo: HC-012',
@@ -171,7 +172,7 @@ describeDb('journeys API', () => {
       expect(old.status).toBe(308);
       expect(old.headers.location).toBe(`/api/public/journeys/${start.token}?ticket=${start.ticket.publicToken}`);
       const followed = await api.get(`/api/public/tickets/${start.ticket.publicToken}`).redirects(1);
-      expect(followed.body).toMatchObject({ number: 'HC-012', status: 'REFERRED', code: start.code });
+      expect(followed.body).toMatchObject({ number: '12', status: 'REFERRED', code: start.code });
     });
   });
 
@@ -358,6 +359,32 @@ describeDb('journeys API', () => {
     });
   });
 
+  describe('phone numbers stay at reception', () => {
+    beforeAll(() => reseed());
+
+    it('clinician, counter, TV, incoming referrals and lookup never carry one, even when every journey has a phone', async () => {
+      await prisma.journey.updateMany({ where: { finishedAt: null }, data: { phone: '+250788555444' } });
+      const opd = 'dept-opd';
+      const sent = await onItsWay();
+      const responses = await Promise.all([
+        api.get(`/api/queues/${opd}`).set(await as('uwase')),
+        api.get('/api/me/queue').set(await as('uwase')),
+        api.get('/api/me/queue').set(await as('lab')),
+        api.get('/api/me/queue').set(await as('pharmacy')),
+        api.get('/api/public/tv/dh-demo'),
+        api.get('/api/public/tv/cs-demo'),
+        api.get('/api/referrals/incoming').set(await as('reception')),
+        api.get('/api/journeys/lookup').query({ code: sent.journey.code }).set(await as('reception')),
+      ]);
+      for (const r of responses) {
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        expect(JSON.stringify(r.body)).not.toMatch(PHONE_LIKE);
+      }
+      // Reception's own queue view does show it (they need it to help the patient).
+      expect(JSON.stringify((await api.get(`/api/queues/${opd}`).set(await as('reception'))).body)).toMatch(PHONE_LIKE);
+    });
+  });
+
   describe('patient page', () => {
     beforeAll(() => reseed());
 
@@ -366,11 +393,11 @@ describeDb('journeys API', () => {
       expect((await api.get('/api/public/journeys/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
       const start = await startAtHealthCentre({ phone: '0788777666' });
       const page = await api.get(`/api/public/journeys/${start.token}`);
-      expect(page.body).toMatchObject({ number: 'HC-012', status: 'CHECKED_IN', journeyStatus: 'ACTIVE', smsEnabled: true, referral: null, readyCheck: { status: 'INCOMPLETE' } });
+      expect(page.body).toMatchObject({ number: '12', status: 'CHECKED_IN', journeyStatus: 'ACTIVE', smsEnabled: true, referral: null, readyCheck: { status: 'INCOMPLETE' } });
       expect(JSON.stringify(page.body)).not.toMatch(PHONE_LIKE);
       // A ticket token from another journey does not change which journey is shown.
       const other = await prisma.ticket.findFirstOrThrow({ where: { number: 'OPD-020' } });
-      expect((await api.get(`/api/public/journeys/${start.token}`).query({ ticket: other.publicToken })).body.number).toBe('HC-012');
+      expect((await api.get(`/api/public/journeys/${start.token}`).query({ ticket: other.publicToken })).body.number).toBe('12');
     });
   });
 });

@@ -17,7 +17,7 @@ Umurongo works BESIDE the Ministry of Health's e-Ubuzima. e-Ubuzima keeps the me
 
 ## Hard rules (never break)
 1. NO medical data: no diagnoses, vitals, prescriptions, test results, free-text clinical notes.
-2. NO National ID numbers, NO card photos. The Ready Check is tick boxes only (shown / missing).
+2. NO National ID numbers, NO insurance numbers, NO card photos. The Ready Check is tick boxes only (shown / missing); insurance is a TYPE only (MUTUELLE, RAMA, MMI, PRIVATE, NONE).
 3. Referral reason is a fixed category list (e.g. SPECIALIST_CONSULTATION, LAB_TEST, IMAGING, MATERNITY, OTHER), never free text.
 4. The journey code is NOT a lifelong ID. One journey, expires 14 days after last activity (configurable).
 5. A facility sees a journey only if the journey started there or was referred there. Otherwise "not found".
@@ -42,8 +42,16 @@ Umurongo works BESIDE the Ministry of Health's e-Ubuzima. e-Ubuzima keeps the me
 
 ## Data model (target)
 - `Hospital` (facility) has `type`: HEALTH_CENTRE | DISTRICT_HOSPITAL | REFERRAL_HOSPITAL. Keep the table name and every `hospitalId`; do not rename.
+  `shortCode` (poster number for QR check-in and USSD, e.g. 101, 201) and a daily `visitCounter`.
 - `Journey` (the old `Visit` model, migrated with its rows kept): id, `code` (unique), `token` (unguessable, for patient page), displayName, phone?, language (rw|en), status (ACTIVE | REFERRED | CLOSED | EXPIRED), startHospitalId, createdAt, lastActivityAt, expiresAt, feedbackScore?
 - `Ticket`: existing fields + `journeyId` (no free-text `note` column). Old `/t/:ticketToken` links redirect to the journey page. One journey has many tickets across facilities and departments. Stage timestamps stay on Ticket.
+  V3: `visitNumber` (one per visit at a facility, e.g. 21, on every ticket of that visit there; patients see only this
+  number on TV, phone, SMS and USSD; the internal department number like OPD-024 stays on staff screens), `roomId`
+  (consultation room chosen at triage), `returning` (back to the same room with lab results). Statuses add
+  RESULTS_PROCESSING and RESULTS_READY (status words only, never result content).
+- `Journey` V3: `arrivalPathway` (DIRECT | REFERRED), `insurance` (type only), `checkInChannel` (DESK | QR | USSD).
+  Pathway and insurance drive the administrative route only, NEVER clinical priority.
+- `Department.kind` adds RECEPTION and TRIAGE. `Department.returnPlacement` (AFTER_CURRENT default | END). `Room.number`.
 - `Referral` (referrals to another facility; within a facility a next-step ticket is created): id, journeyId, fromHospitalId, toHospitalId, toDepartmentId, reasonCategory (enum), status (SENT | ARRIVED | EXPIRED | CANCELLED), sentAt, arrivedAt?, sentByStaffId.
 - `ReadyCheckItem`: id, journeyId, item (enum: ID_SHOWN, INSURANCE_CARD_SHOWN, REFERRAL_LETTER), result (CONFIRMED | MISSING), hospitalId, staffId, checkedAt.
 - `AuditLog`: every code lookup, referral, reorder, status change, data export.
@@ -57,7 +65,7 @@ Umurongo works BESIDE the Ministry of Health's e-Ubuzima. e-Ubuzima keeps the me
 | Role | Can do |
 | --- | --- |
 | RECEPTIONIST | Start journey, Ready Check, register walk-ins, queue board, reorder with reason, change staff status, no-show, look up code (own facility + referrals to it), see "Expected referrals today" |
-| CLINICIAN (doctor, nurse) and COUNTER (lab, pharmacy, cashier; separate role, same permissions as CLINICIAN) | Own status, call next, start, finish, refer within facility, refer to another facility, no-show. Sees ticket number, display name, journey timeline. Never phone numbers |
+| CLINICIAN (doctor, nurse) and COUNTER (lab, pharmacy, cashier; separate role, same permissions as CLINICIAN) | Own status, call next, start, finish, refer within facility, refer to another facility, no-show. Triage nurse: assign a consultation room (assignRoom suggestion; another room needs a reason). Doctor: send to another room (reason). Lab: sample taken (results processing), results ready (back to the same room). Sees visit and ticket number, display name, journey timeline. Never phone numbers |
 | HOSPITAL_ADMIN | Departments, rooms, staff accounts, hours, requirements text, SMS templates, queue settings, analytics, CSV export |
 | SYSTEM_ADMIN (team) | Minimal for the demo: facilities only, no queue access; every request logged |
 
@@ -75,9 +83,27 @@ no heavy shadows, 44px touch targets, in-app dialogs only (no alert/confirm). To
 Language: patient pages Kinyarwanda by default with EN switch; staff screens English; TV bilingual.
 Sizes: phone 390x844, staff 1440x900 (usable at 1280), TV 1920x1080.
 
+## In scope since V3 (2 Dec 2026)
+- Visit flow: check-in -> readiness check -> reception -> triage -> consultation room assigned by doctor load
+  (`assignRoom` in `packages/shared/visit.ts`: only Available / In consultation doctors; score = waiting + 1 if in
+  consultation; ties: fewest served today, then lowest room number; override needs a reason; every assignment audited)
+  -> consultation -> lab -> results processing -> results ready -> back to the SAME room -> pharmacy -> visit complete.
+  "Service complete" (one ticket) is not "visit complete" (closes by itself with nothing pending, or staff close it
+  with a reason; waiting tickets are then cancelled).
+- Self check-in by facility QR: only from a poster INSIDE the facility (`/c/:facilityCode`), no account, no login,
+  ends at the token link `/t/:token`. Readiness is tick boxes only. A check-in not completed in 30 minutes expires.
+  This is NOT remote join. Reception check-in stays the default and always works.
+- USSD: in scope as "Simulated" until RURA approves a short code. `UssdProvider` (like `SmsProvider`) with an
+  Africa's Talking adapter shape, `POST /api/ussd`, stateless menu parser in `packages/shared`, `/dev/ussd` keypad
+  simulator, all through the real API and database and labelled "Simulated".
+- Pause / resume and missed-call requeue (configurable per department). Clinical priority is never changed by pause.
+- Department displays `/tv/:facilityId?dept=REC|TRI|CONS|LAB|PHA`.
+- Referral card "Clinical summary: in e-Ubuzima (Simulated)": Umurongo still stores no clinical content.
+
 ## Out of scope (do not build unless the team asks)
-Medical history or records, e-Ubuzima/RSSB integration, USSD, AI assistant, patient accounts/OTP, remote join from home,
-cashier payment recording, ID or card photo upload.
+Medical history or records, e-Ubuzima/RSSB integration (only the "Simulated" pointer card), AI assistant, patient
+accounts/OTP, remote join from home, cashier payment recording, ID or card photo upload, the logo (design task in Figma).
+SYSTEM_ADMIN facility screens are postponed to after Demo Day.
 
 ## Working rules
 - Before each task: short plan (files to add/change, tests to write), then wait for "go".
@@ -94,8 +120,12 @@ cashier payment recording, ID or card photo upload.
 - Code validity: 14 days after last activity (setting).
 - Ready Check is done once, at the facility where the journey starts. The receiving facility may only change an item from MISSING to CONFIRMED (audited); anything else is refused (409).
 - Code lookup responses never include a phone number, not even masked.
+- Returning with lab results: AFTER_CURRENT (right after the patient being seen, ahead of new patients of the same
+  priority; an emergency is never overtaken). Setting per consultation department.
+- A room doctor calls in this order: clinical priority, then patients triaged to their room, then the general line.
+- Visit number: daily per facility, shown to patients; internal department numbers stay on staff screens.
 
-## Demo target (16 Dec 2026, code freeze 14 Dec)
+## Demo target (16 Dec 2026, code freeze Monday 7 Dec; 8 to 14 Dec testing in hospitals)
 Seeded facilities "Centre de Sante Demo" and "District Hospital Demo". Script: health centre reception starts a journey and
 ticks the Ready Check -> nurse refers to the hospital -> hospital reception sees it in "Expected referrals today" and enters
 the code -> patient joins the hospital queue -> doctor calls next -> patient phone, TV and SMS update -> refer to pharmacy ->

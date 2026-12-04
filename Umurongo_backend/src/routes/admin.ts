@@ -98,6 +98,7 @@ const toDepartmentAdmin = (d: Prisma.DepartmentGetPayload<object>): DepartmentAd
   requirementsRw: d.requirementsRw,
   showOnTv: d.showOnTv,
   sortOrder: d.sortOrder,
+  returnPlacement: d.returnPlacement,
 });
 
 adminRoutes.get(

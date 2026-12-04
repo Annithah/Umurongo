@@ -14,7 +14,7 @@ import type {
   ReferralStatus,
   TicketStatus,
 } from './types';
-import { ACTIVE_TICKET_STATUSES, READY_CHECK_ITEMS } from './types';
+import { OPEN_TICKET_STATUSES, READY_CHECK_ITEMS } from './types';
 import { peopleAhead, type QueueTicket } from './queue';
 
 export interface JourneyTicket {
@@ -28,14 +28,18 @@ export interface JourneyTicket {
 
 const KEYS: JourneyStepKey[] = ['RECEPTION', 'CONSULTATION', 'NEXT_STEPS', 'DONE'];
 
-/** Rule: consultation and other clinical departments are step 2; lab, cashier, pharmacy and imaging are step 3. */
-export function journeyGroup(kind: DepartmentKind): 1 | 2 {
+/**
+ * Rule: reception and triage are step 1; consultation and other clinical departments step 2;
+ * lab, cashier, pharmacy and imaging step 3.
+ */
+export function journeyGroup(kind: DepartmentKind): 0 | 1 | 2 {
+  if (kind === 'RECEPTION' || kind === 'TRIAGE') return 0;
   return kind === 'CONSULTATION' || kind === 'OTHER' ? 1 : 2;
 }
 
 export function buildJourney(tickets: JourneyTicket[], visitFinished: boolean): JourneyStep[] {
   const sorted = [...tickets].sort((a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime());
-  const active = [...sorted].reverse().find((t) => ACTIVE_TICKET_STATUSES.includes(t.status));
+  const active = [...sorted].reverse().find((t) => OPEN_TICKET_STATUSES.includes(t.status));
   const last = sorted[sorted.length - 1];
 
   let current: number;

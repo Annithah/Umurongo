@@ -59,6 +59,8 @@ const TICKET: Record<TicketStatus, { label: string; tone: Tone }> = {
   NO_SHOW: { label: 'No-show', tone: 'red' },
   CANCELLED: { label: 'Cancelled', tone: 'grey' },
   CLOSED: { label: 'Closed', tone: 'grey' },
+  RESULTS_PROCESSING: { label: 'Results processing', tone: 'navy' },
+  RESULTS_READY: { label: 'Results ready', tone: 'green' },
 };
 
 export function TicketStatusChip({ status }: { status: TicketStatus }) {

@@ -5,7 +5,18 @@ import { rw } from './i18n/rw';
 import { SAMPLE_JOURNEY_CODE } from './journey';
 import type { Language } from './types';
 
-export const SMS_TEMPLATES = ['JOINED', 'JOURNEY_STARTED', 'REFERRED', 'GET_READY', 'CALLED', 'NEXT_STEP', 'WAIT_CHANGED', 'FEEDBACK', 'DAY_CLOSED'] as const;
+export const SMS_TEMPLATES = [
+  'JOURNEY_STARTED',
+  'REFERRED',
+  'GET_READY',
+  'CALLED',
+  'NEXT_STEP',
+  'ROOM_ASSIGNED',
+  'RESULTS_READY',
+  'WAIT_CHANGED',
+  'FEEDBACK',
+  'DAY_CLOSED',
+] as const;
 export type SmsTemplate = (typeof SMS_TEMPLATES)[number];
 
 export const SMS_MAX_LENGTH = 160;

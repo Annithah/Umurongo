@@ -4,8 +4,10 @@
 //
 // Visibility (hard rule 5): a facility sees a journey only if the journey started there or was
 // referred there. Everywhere else it is "not found".
-import { Prisma, type Journey, type Language, type ReadyCheckItemKind, type ReadyCheckResult, type Staff } from '@prisma/client';
+import { Prisma, type ArrivalPathway, type CheckInChannel, type InsuranceType, type Journey, type Language, type ReadyCheckItemKind, type ReadyCheckResult, type Staff } from '@prisma/client';
 import {
+  OPEN_TICKET_STATUSES,
+  displayNumber,
   generateJourneyCode,
   isJourneyOpen,
   isValidJourneyCode,
@@ -31,7 +33,8 @@ import { audit } from './audit';
 import { buildPublicTicketView, hospitalOf } from './views';
 
 const CODE_ATTEMPTS = 5;
-const ACTIVE_TICKETS = ['WAITING', 'CHECKED_IN', 'CALLED', 'IN_CONSULTATION'] as const;
+// Tickets that keep a visit open: in a line, being served, or lab results being processed.
+const ACTIVE_TICKETS = OPEN_TICKET_STATUSES;
 
 const isUniqueViolation = (e: unknown, field: string) =>
   e instanceof Prisma.PrismaClientKnownRequestError &&
@@ -49,6 +52,9 @@ export async function createJourney(input: {
   displayName: string;
   phone?: string | null;
   language: Language;
+  arrivalPathway?: ArrivalPathway;
+  insurance?: InsuranceType | null;
+  checkInChannel?: CheckInChannel;
   now?: Date;
 }): Promise<Journey> {
   const now = input.now ?? new Date();
@@ -62,6 +68,9 @@ export async function createJourney(input: {
           displayName: input.displayName,
           phone: input.phone ?? null,
           language: input.language,
+          arrivalPathway: input.arrivalPathway ?? 'DIRECT',
+          insurance: input.insurance ?? null,
+          checkInChannel: input.checkInChannel ?? 'DESK',
           status: 'ACTIVE',
           startHospitalId: input.startHospitalId,
           startedAt: now,
@@ -119,7 +128,7 @@ export async function mustBeOpen<J extends Journey>(journey: J, now = new Date()
  */
 export async function closeJourneyIfDone(t: { id: string; number: string; hospitalId: string; journeyId: string }, askFeedback: boolean, now = new Date()) {
   const [stillActive, onTheWay] = await Promise.all([
-    prisma.ticket.count({ where: { journeyId: t.journeyId, status: { in: [...ACTIVE_TICKETS] } } }),
+    prisma.ticket.count({ where: { journeyId: t.journeyId, status: { in: ACTIVE_TICKETS } } }),
     prisma.referral.count({ where: { journeyId: t.journeyId, status: 'SENT' } }),
   ]);
   const current = await prisma.journey.findUniqueOrThrow({ where: { id: t.journeyId } });
@@ -141,7 +150,7 @@ export async function closeJourneyIfDone(t: { id: string; number: string; hospit
 
 export const journeyInclude = {
   startHospital: true,
-  tickets: { include: { department: true, hospital: true }, orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }] },
+  tickets: { include: { department: true, hospital: true, room: true, staff: { include: { room: true } } }, orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }] },
   referrals: { include: { fromHospital: true, toHospital: true, toDepartment: true }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }] },
   readyCheckItems: true,
 } satisfies Prisma.JourneyInclude;
@@ -203,6 +212,8 @@ export function timelineOf(j: Pick<FullJourney, 'tickets'>): JourneyTimelineEntr
     hospitalId: t.hospitalId,
     hospitalName: t.hospital.name,
     number: t.number,
+    displayNumber: displayNumber(t),
+    roomName: t.room?.name ?? t.staff?.room?.name ?? null,
     departmentCode: t.department.code,
     kind: t.department.kind,
     nameEn: t.department.nameEn,
@@ -240,6 +251,8 @@ export function lookupView(j: FullJourney, hospitalId: string, now = new Date())
     expiresAt: j.expiresAt.toISOString(),
     startFacility: facilityRef(j.startHospital),
     atStartFacility: j.startHospitalId === hospitalId,
+    arrivalPathway: j.arrivalPathway,
+    insurance: j.insurance ?? 'NONE',
     referral: referral ? referralView(referral) : null,
     canArrive: referral?.status === 'SENT' && isJourneyOpen(j.status, j.expiresAt, now),
     readyCheck: readyCheckView(j),
@@ -350,7 +363,7 @@ export async function buildPublicJourneyView(token: string, focusTicketToken?: s
   const journey = await prisma.journey.findUnique({ where: { token }, include: journeyInclude });
   if (!journey || !journey.tickets.length) throw notFound('Journey not found');
   const focus = focusTicketToken ? journey.tickets.find((t) => t.publicToken === focusTicketToken) : undefined;
-  const current = focus ?? [...journey.tickets].reverse().find((t) => (ACTIVE_TICKETS as readonly string[]).includes(t.status)) ?? journey.tickets.at(-1)!;
+  const current = focus ?? [...journey.tickets].reverse().find((t) => ACTIVE_TICKETS.includes(t.status)) ?? journey.tickets.at(-1)!;
   const ticketView = await buildPublicTicketView(current.publicToken);
   const referral = latestReferral(journey);
   return {
@@ -364,4 +377,42 @@ export async function buildPublicJourneyView(token: string, focusTicketToken?: s
     readyCheck: readyCheckView(journey),
     expiresAt: journey.expiresAt.toISOString(),
   };
+}
+
+// ─── Visit complete ─────────────────────────────────────────────────────────
+
+/**
+ * "Visit complete" by staff. Service complete is different: that is finishing one ticket, and the
+ * visit then closes by itself when the last service ends with nothing pending.
+ * Staff close a visit early (e.g. the patient left before the pharmacy): waiting tickets at this
+ * facility are cancelled with the reason (audited). Refused (409) while someone is serving the
+ * patient, lab results are being processed, the patient waits at another facility, or a referral
+ * is on its way. Then the journey is CLOSED, the patient page updates, feedback is asked once.
+ */
+export async function completeVisit(staff: Staff, journeyId: string, reason: string, now = new Date()) {
+  const found = await visibleJourney({ id: journeyId }, staff.hospitalId);
+  if (!found) throw notFound('Journey not found');
+  const { journey } = found;
+  if (journey.status === 'CLOSED') throw new HttpError(409, 'This visit is already complete');
+  await mustBeOpen(journey, now);
+  const busy = journey.tickets.find((t) => ['CALLED', 'IN_CONSULTATION', 'RESULTS_PROCESSING'].includes(t.status));
+  if (busy) {
+    throw new HttpError(409, busy.status === 'RESULTS_PROCESSING' ? `Lab results are still being processed (${busy.department.nameEn}).` : `${busy.department.nameEn} is serving this patient now. Finish there first.`);
+  }
+  const elsewhere = journey.tickets.find((t) => ACTIVE_TICKETS.includes(t.status) && t.hospitalId !== staff.hospitalId);
+  if (elsewhere) throw new HttpError(409, `The patient is in line at ${elsewhere.hospital.name}.`);
+  if (journey.referrals.some((r) => r.status === 'SENT')) throw new HttpError(409, 'A referral is on its way. The visit continues at the other facility.');
+
+  const waiting = journey.tickets.filter((t) => t.status === 'WAITING' || t.status === 'CHECKED_IN');
+  for (const t of waiting) {
+    await prisma.ticket.update({ where: { id: t.id }, data: { status: 'CANCELLED', finishedAt: now } });
+    await audit({ hospitalId: staff.hospitalId, actorId: staff.id, action: 'CANCELLED', ticketId: t.id, reason, detail: { by: 'VISIT_COMPLETED' } });
+  }
+  const last = journey.tickets.filter((t) => t.hospitalId === staff.hospitalId).at(-1) ?? journey.tickets.at(-1);
+  if (!last) throw new HttpError(409, 'This visit has no ticket yet');
+  await audit({ hospitalId: staff.hospitalId, actorId: staff.id, action: 'VISIT_COMPLETED', entityType: 'Journey', entityId: journey.id, ticketId: last.id, reason, detail: { cancelled: waiting.map((t) => t.number) } });
+  await closeJourneyIfDone(last, true, now);
+  for (const t of waiting) emit.ticketUpdated({ ...t, status: 'CANCELLED' });
+  for (const departmentId of new Set(waiting.map((t) => t.departmentId))) emit.queueUpdated(staff.hospitalId, departmentId);
+  return prisma.journey.findUniqueOrThrow({ where: { id: journey.id }, select: { id: true, status: true, finishedAt: true } });
 }

@@ -45,6 +45,13 @@ type SeedDept = {
 // Kinyarwanda here is demo data entered "by the facility", not UI copy. NEEDS NATIVE CHECK.
 const DEPARTMENTS: SeedDept[] = [
   {
+    // Triage: a nurse sees every checked-in patient first and assigns a consultation room (assignRoom).
+    code: 'TRI', kind: 'TRIAGE', nameEn: 'Triage', nameRw: "Isuzuma ry'ibanze", avgMinutes: 5,
+    locationEn: 'Ground floor, next to reception', locationRw: "Hasi, iruhande rw'aho bakirira",
+    requirementsEn: ['Your ticket'],
+    requirementsRw: ['Itike yawe'],
+  },
+  {
     code: 'OPD', kind: 'CONSULTATION', nameEn: 'General consultation', nameRw: 'Isuzumwa rusange', avgMinutes: 12,
     locationEn: 'Ground floor, Wing A', locationRw: 'Hasi, inyubako A',
     requirementsEn: ['Mutuelle de Sante or insurance card', 'Your ID card (indangamuntu)', 'Transfer letter from your health centre', 'Your health booklet (carnet) if you have one', 'The medicines you take now'],
@@ -104,13 +111,17 @@ const HC_DEPARTMENTS: SeedDept[] = [
   },
 ];
 
-const ROOMS: { name: string; dept: string | null }[] = [
-  { name: 'Room 3', dept: 'OPD' },
-  { name: 'Room 4', dept: 'OPD' },
-  { name: 'Room 5', dept: 'OPD' },
-  { name: 'Room 6', dept: 'OPD' },
-  { name: 'Room 7', dept: 'PED' },
-  { name: 'Room 9', dept: 'MAT' },
+// Consultation rooms 4, 6 and 8 have doctors who can take patients; Room 3 (off duty) and Room 5
+// (in surgery) show that assignRoom never sends a patient to them.
+const ROOMS: { name: string; dept: string | null; number?: number }[] = [
+  { name: 'Triage room', dept: 'TRI' },
+  { name: 'Room 3', dept: 'OPD', number: 3 },
+  { name: 'Room 4', dept: 'OPD', number: 4 },
+  { name: 'Room 5', dept: 'OPD', number: 5 },
+  { name: 'Room 6', dept: 'OPD', number: 6 },
+  { name: 'Room 8', dept: 'OPD', number: 8 },
+  { name: 'Room 7', dept: 'PED', number: 7 },
+  { name: 'Room 9', dept: 'MAT', number: 9 },
   { name: 'Lab counter 1', dept: 'LAB' },
   { name: 'Cashier window 1', dept: 'CSH' },
   { name: 'Pharmacy window 2', dept: 'PHA' },
@@ -128,10 +139,12 @@ type SeedStaff = { key: string; fullName: string; email: string; role: StaffRole
 export const STAFF: SeedStaff[] = [
   { key: 'admin', fullName: 'Dr. Jeanne Mukamazimpaka', email: 'admin@dh.demo', role: 'HOSPITAL_ADMIN', dept: null, room: null, title: 'Medical director', status: 'AVAILABLE' },
   { key: 'mutoni', fullName: 'Josiane Mutoni', email: 'reception@dh.demo', role: 'RECEPTIONIST', dept: null, room: null, title: 'Receptionist', status: 'AVAILABLE' },
-  { key: 'uwase', fullName: 'Dr. Claudine Uwase', email: 'claudine@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 3', title: 'General practitioner', status: 'IN_CONSULTATION' },
-  { key: 'habimana', fullName: 'Dr. Eric Habimana', email: 'eric@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 5', title: 'General practitioner', status: 'IN_CONSULTATION' },
-  { key: 'mukamana', fullName: 'Dr. Grace Mukamana', email: 'grace@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 6', title: 'Surgeon', status: 'IN_SURGERY' },
-  { key: 'niyonzima', fullName: 'Dr. Jean Bosco Niyonzima', email: 'jeanbosco@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 4', title: 'General practitioner', status: 'OFF_DUTY' },
+  { key: 'triage', fullName: 'Immaculee Uwimana', email: 'triage@dh.demo', role: 'CLINICIAN', dept: 'TRI', room: 'Triage room', title: 'Triage nurse', status: 'AVAILABLE' },
+  { key: 'uwase', fullName: 'Dr. Claudine Uwase', email: 'claudine@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 4', title: 'General practitioner', status: 'IN_CONSULTATION' },
+  { key: 'habimana', fullName: 'Dr. Eric Habimana', email: 'eric@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 6', title: 'General practitioner', status: 'IN_CONSULTATION' },
+  { key: 'nshimiyimana', fullName: 'Dr. Didier Nshimiyimana', email: 'didier@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 8', title: 'General practitioner', status: 'AVAILABLE' },
+  { key: 'mukamana', fullName: 'Dr. Grace Mukamana', email: 'grace@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 5', title: 'Surgeon', status: 'IN_SURGERY' },
+  { key: 'niyonzima', fullName: 'Dr. Jean Bosco Niyonzima', email: 'jeanbosco@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 3', title: 'General practitioner', status: 'OFF_DUTY' },
   { key: 'ingabire', fullName: 'Dr. Alice Ingabire', email: 'alice@dh.demo', role: 'CLINICIAN', dept: 'PED', room: 'Room 7', title: 'Paediatrician', status: 'AVAILABLE' },
   { key: 'mugisha', fullName: 'Dr. Patrick Mugisha', email: 'patrick@dh.demo', role: 'CLINICIAN', dept: 'MAT', room: 'Room 9', title: 'Obstetrician', status: 'AVAILABLE' },
   { key: 'uwera', fullName: 'Diane Uwera', email: 'diane@dh.demo', role: 'COUNTER', dept: 'LAB', room: 'Lab counter 1', title: 'Lab technician', status: 'AVAILABLE' },
@@ -196,11 +209,12 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
   );
 
   const facilities = {
+    // shortCode: the number on the facility poster (QR check-in and USSD).
     dh: await prisma.hospital.create({
-      data: { id: HOSPITAL_ID, name: 'District Hospital Demo', type: 'DISTRICT_HOSPITAL', district: 'Demo District', address: 'Demo address, Kigali', smsSenderId: 'UMURONGO' },
+      data: { id: HOSPITAL_ID, name: 'District Hospital Demo', type: 'DISTRICT_HOSPITAL', district: 'Demo District', address: 'Demo address, Kigali', smsSenderId: 'UMURONGO', shortCode: '201' },
     }),
     cs: await prisma.hospital.create({
-      data: { id: HEALTH_CENTRE_ID, name: 'Centre de Sante Demo', type: 'HEALTH_CENTRE', district: 'Demo District', address: 'Demo address, Kigali', smsSenderId: 'UMURONGO' },
+      data: { id: HEALTH_CENTRE_ID, name: 'Centre de Sante Demo', type: 'HEALTH_CENTRE', district: 'Demo District', address: 'Demo address, Kigali', smsSenderId: 'UMURONGO', shortCode: '101' },
     }),
   };
   const hospital = facilities.dh;
@@ -242,7 +256,7 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
   const rooms: Record<Fac, Record<string, string>> = { dh: {}, cs: {} };
   for (const [fac, list] of [['dh', ROOMS], ['cs', HC_ROOMS]] as const) {
     for (const r of list) {
-      rooms[fac][r.name] = (await prisma.room.create({ data: { hospitalId: facilities[fac].id, name: r.name, departmentId: r.dept ? depts[fac][r.dept].id : null } })).id;
+      rooms[fac][r.name] = (await prisma.room.create({ data: { hospitalId: facilities[fac].id, name: r.name, number: 'number' in r ? (r.number ?? null) : null, departmentId: r.dept ? depts[fac][r.dept].id : null } })).id;
     }
   }
 
@@ -415,15 +429,17 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
     journeyId?: string;
     parentTicketId?: string;
     aheadAtJoin?: number;
+    /** Consultation room chosen at triage. */
+    room?: string;
   }) {
     const fac = opts.fac ?? 'dh';
     const d = depts[fac][opts.dept];
     const joinedAt = new Date(now - opts.minutesAgo * MIN);
     const journeyId = opts.journeyId ?? (await newJourney(fac, opts.name, joinedAt, opts.phone ?? null)).id;
     const past = (m: number) => new Date(joinedAt.getTime() + m * MIN);
-    const called = ['CALLED', 'IN_CONSULTATION', 'DONE', 'REFERRED'].includes(opts.status);
-    const started = ['IN_CONSULTATION', 'DONE', 'REFERRED'].includes(opts.status);
-    const finished = ['DONE', 'REFERRED'].includes(opts.status);
+    const called = ['CALLED', 'IN_CONSULTATION', 'DONE', 'REFERRED', 'RESULTS_PROCESSING', 'RESULTS_READY'].includes(opts.status);
+    const started = ['IN_CONSULTATION', 'DONE', 'REFERRED', 'RESULTS_PROCESSING', 'RESULTS_READY'].includes(opts.status);
+    const finished = ['DONE', 'REFERRED', 'RESULTS_PROCESSING', 'RESULTS_READY'].includes(opts.status);
     const counterKey = `${fac}:${opts.dept}`;
     counters[counterKey] = Math.max(counters[counterKey] ?? 0, opts.num);
     return prisma.ticket.create({
@@ -440,6 +456,7 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
         channel: opts.parentTicketId ? 'NEXT_STEP' : 'WALK_IN',
         status: opts.status,
         staffId: opts.staffKey ? staff[opts.staffKey].id : null,
+        roomId: opts.room ? rooms[fac][opts.room] : null,
         parentTicketId: opts.parentTicketId ?? null,
         sortKey: joinedAt.getTime(),
         aheadAtJoin: opts.aheadAtJoin ?? 0,
@@ -461,8 +478,8 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
     doneOpd.push(await ticket({ dept: 'OPD', num: 10 + i, name: early[i], status: i < 4 ? 'REFERRED' : 'DONE', minutesAgo: 240 - i * 18, staffKey: i % 2 ? 'habimana' : 'uwase' }));
   }
   for (const t of doneOpd.slice(4)) await closeJourney(t.journeyId, t.finishedAt);
-  await ticket({ dept: 'OPD', num: 18, name: 'Fabrice', status: 'IN_CONSULTATION', minutesAgo: 70, staffKey: 'uwase' });
-  await ticket({ dept: 'OPD', num: 19, name: 'Divine', status: 'IN_CONSULTATION', minutesAgo: 62, staffKey: 'habimana' });
+  await ticket({ dept: 'OPD', num: 18, name: 'Fabrice', status: 'IN_CONSULTATION', minutesAgo: 70, staffKey: 'uwase', room: 'Room 4' });
+  await ticket({ dept: 'OPD', num: 19, name: 'Divine', status: 'IN_CONSULTATION', minutesAgo: 62, staffKey: 'habimana', room: 'Room 6' });
   await ticket({ dept: 'OPD', num: 20, name: 'Olivier', status: 'CHECKED_IN', minutesAgo: 50, phone: '+250788100020', aheadAtJoin: 5 });
   const joy = await ticket({ dept: 'OPD', num: 21, name: 'Joy', status: 'CHECKED_IN', minutesAgo: 41, aheadAtJoin: 5 });
   await ticket({ dept: 'OPD', num: 22, name: 'G. K.', status: 'CHECKED_IN', minutesAgo: 33, priority: 'PRIORITY', priorityReason: 'ELDERLY', phone: '+250722100022', aheadAtJoin: 0 });
@@ -478,11 +495,16 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
   // LAB, CSH and PHA continue journeys referred from OPD earlier today.
   const [r1, r2, r3, r4] = doneOpd;
   const lab1 = await ticket({ dept: 'LAB', num: 1, name: early[0], status: 'REFERRED', minutesAgo: 200, staffKey: 'uwera', journeyId: r1.journeyId, parentTicketId: r1.id });
-  await ticket({ dept: 'LAB', num: 2, name: early[1], status: 'CHECKED_IN', minutesAgo: 30, journeyId: r2.journeyId, parentTicketId: r2.id, aheadAtJoin: 0 });
+  // Marie: sample taken, results being processed. When the lab marks them ready she goes back to
+  // Room 6 (Dr. Habimana saw her in OPD-011).
+  await ticket({ dept: 'LAB', num: 2, name: early[1], status: 'RESULTS_PROCESSING', minutesAgo: 30, staffKey: 'uwera', journeyId: r2.journeyId, parentTicketId: r2.id, aheadAtJoin: 0 });
   await ticket({ dept: 'LAB', num: 3, name: early[2], status: 'CHECKED_IN', minutesAgo: 22, journeyId: r3.journeyId, parentTicketId: r3.id, aheadAtJoin: 1 });
   const csh1 = await ticket({ dept: 'CSH', num: 1, name: early[0], status: 'REFERRED', minutesAgo: 150, staffKey: 'habineza', journeyId: r1.journeyId, parentTicketId: lab1.id });
   await ticket({ dept: 'CSH', num: 2, name: early[3], status: 'CHECKED_IN', minutesAgo: 12, journeyId: r4.journeyId, parentTicketId: r4.id });
   await ticket({ dept: 'PHA', num: 1, name: early[0], status: 'CHECKED_IN', minutesAgo: 15, journeyId: r1.journeyId, parentTicketId: csh1.id });
+
+  // Triage: Teta checked in a few minutes ago and waits for the triage nurse.
+  await ticket({ dept: 'TRI', num: 1, name: 'Teta', status: 'CHECKED_IN', minutesAgo: 8, phone: '+250788100024' });
 
   // Centre de Sante Demo: 12 journeys at different stages, 3 of them referred to the hospital.
   const cs = HEALTH_CENTRE_ID;
@@ -576,6 +598,27 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
     await prisma.department.update({ where: { id: depts[fac][code].id }, data: { dailyCounter: n } });
   }
 
+  // Visit numbers: one per visit at each facility, in order of arrival there today. The hospital has
+  // 20 visits today, so the next check-in there is visit 21; the health centre has 11 (next 12).
+  const since = new Date(now - 20 * 60 * MIN);
+  await prisma.$executeRaw`
+    UPDATE "Ticket" t
+    SET "visitNumber" = v.n
+    FROM (
+      SELECT "journeyId", "hospitalId", ROW_NUMBER() OVER (PARTITION BY "hospitalId" ORDER BY MIN("joinedAt")) AS n
+      FROM "Ticket"
+      WHERE "joinedAt" > ${since} AND "journeyId" NOT LIKE 'hv-%'
+      GROUP BY "journeyId", "hospitalId"
+    ) v
+    WHERE t."journeyId" = v."journeyId" AND t."hospitalId" = v."hospitalId" AND t."joinedAt" > ${since}`;
+  for (const fac of Object.values(facilities)) {
+    const max = await prisma.ticket.aggregate({ where: { hospitalId: fac.id, joinedAt: { gt: since } }, _max: { visitNumber: true } });
+    await prisma.hospital.update({ where: { id: fac.id }, data: { visitCounter: max._max.visitNumber ?? 0, visitCounterDate: today } });
+  }
+  // Insurance type only (never a number): most patients have Mutuelle de Sante, a few RAMA.
+  await prisma.journey.updateMany({ where: { id: { not: { startsWith: 'hv-' } } }, data: { insurance: 'MUTUELLE' } });
+  await prisma.journey.updateMany({ where: { displayName: { in: ['Fabrice', 'Esther', 'Nadine'] } }, data: { insurance: 'RAMA' } });
+
   // Last activity and expiry of today's journeys, from everything that happened on them.
   await prisma.$executeRaw`
     UPDATE "Journey" j
@@ -591,14 +634,17 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
     ) a, "Hospital" h
     WHERE j.id = a.id AND h.id = j."startHospitalId"`;
 
+  // TV history: the visit number each patient knows, like a live call.
+  const visit = async (fac: Fac, number: string) =>
+    String((await prisma.ticket.findFirstOrThrow({ where: { hospitalId: facilities[fac].id, number, joinedAt: { gt: since } }, select: { visitNumber: true } })).visitNumber);
   await prisma.callLog.createMany({
     data: [
-      { hospitalId: hospital.id, ticketNumber: 'LAB-001', room: 'Lab counter 1', staffName: 'Diane Uwera', at: new Date(now - 190 * MIN) },
-      { hospitalId: hospital.id, ticketNumber: 'CSH-001', room: 'Cashier window 1', staffName: 'Aimable Habineza', at: new Date(now - 140 * MIN) },
-      { hospitalId: hospital.id, ticketNumber: 'OPD-018', room: 'Room 3', staffName: 'Dr. Claudine Uwase', at: new Date(now - 34 * MIN) },
-      { hospitalId: hospital.id, ticketNumber: 'OPD-019', room: 'Room 5', staffName: 'Dr. Eric Habimana', at: new Date(now - 26 * MIN) },
-      { hospitalId: cs, ticketNumber: 'HC-007', room: 'Consultation room 1', staffName: 'Jean Paul Hakizimana', at: new Date(now - 56 * MIN) },
-      { hospitalId: cs, ticketNumber: 'HC-008', room: 'Consultation room 2', staffName: 'Odette Mukeshimana', at: new Date(now - 41 * MIN) },
+      { hospitalId: hospital.id, ticketNumber: await visit('dh', 'LAB-001'), room: 'Lab counter 1', staffName: 'Diane Uwera', at: new Date(now - 190 * MIN) },
+      { hospitalId: hospital.id, ticketNumber: await visit('dh', 'CSH-001'), room: 'Cashier window 1', staffName: 'Aimable Habineza', at: new Date(now - 140 * MIN) },
+      { hospitalId: hospital.id, ticketNumber: await visit('dh', 'OPD-018'), room: 'Room 4', staffName: 'Dr. Claudine Uwase', at: new Date(now - 34 * MIN) },
+      { hospitalId: hospital.id, ticketNumber: await visit('dh', 'OPD-019'), room: 'Room 6', staffName: 'Dr. Eric Habimana', at: new Date(now - 26 * MIN) },
+      { hospitalId: cs, ticketNumber: await visit('cs', 'HC-007'), room: 'Consultation room 1', staffName: 'Jean Paul Hakizimana', at: new Date(now - 56 * MIN) },
+      { hospitalId: cs, ticketNumber: await visit('cs', 'HC-008'), room: 'Consultation room 2', staffName: 'Odette Mukeshimana', at: new Date(now - 41 * MIN) },
     ],
   });
 

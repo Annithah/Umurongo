@@ -1,7 +1,10 @@
 // Zod schemas shared by the routes. Every request body, query and path parameter is validated.
 import { z } from 'zod';
 import {
+  ARRIVAL_PATHWAYS,
   DEPARTMENT_KINDS,
+  INSURANCE_TYPES,
+  RETURN_PLACEMENTS,
   LANGUAGES,
   PRIORITIES,
   PRIORITY_REASONS,
@@ -70,13 +73,29 @@ const readyCheckItems = z
   .strict();
 export const readyCheckBody = readyCheckItems.refine((v) => Object.values(v).some(Boolean), { message: 'Tick at least one item' });
 
+/**
+ * Reception desk check-in. Arrival pathway and insurance TYPE are administrative only (never
+ * clinical priority, never an insurance number). Without a department, the patient goes to triage
+ * when the facility has one, else to the first open consultation department.
+ */
 export const startJourneyBody = priorityPair({
-  departmentId: id,
+  departmentId: id.optional(),
   displayName,
   phone: phone.optional().default(''),
   language: language.default('RW'),
   readyCheck: readyCheckItems.optional(),
+  arrivalPathway: z.enum(ARRIVAL_PATHWAYS).default('DIRECT'),
+  insurance: z.enum(INSURANCE_TYPES).optional(),
 });
+
+export const completeVisitBody = z.object({ reason });
+
+export const roomsQuery = z.object({ departmentId: id.optional() });
+
+/** Triage room choice: a reason is required (by the service) only when it differs from the suggestion. */
+export const assignRoomBody = z.object({ departmentId: id, roomId: id, reason: z.string().trim().max(200).nullish() }).strict();
+
+export const transferRoomBody = z.object({ roomId: id, reason }).strict();
 
 /** A referral reason is a fixed category, never free text (hard rule 3). Required for another facility. */
 export const referralBody = z
@@ -126,6 +145,8 @@ export const departmentBody = z
     requirementsRw: z.string().trim().max(1000),
     showOnTv: z.boolean(),
     sortOrder: z.number().int().min(0).max(999),
+    // Consultation: where a patient returning with lab results joins the room's line. Kept when not sent.
+    returnPlacement: z.enum(RETURN_PLACEMENTS).optional(),
   })
   .refine((d) => d.opensAt === d.closesAt || d.opensAt < d.closesAt || d.closesAt === '24:00', {
     message: 'Closing time must be after opening time',
@@ -134,6 +155,7 @@ export const departmentBody = z
 
 export const roomBody = z.object({
   name: smsText(SMS_FIELD_LIMITS.roomName, 'Room name'),
+  number: z.number().int().min(0).max(9999).nullish(),
   departmentId: id.nullable(),
   active: z.boolean().default(true),
 });

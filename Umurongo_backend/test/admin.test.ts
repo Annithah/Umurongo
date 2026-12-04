@@ -90,12 +90,12 @@ describeDb('admin API', () => {
 
     it('manages rooms', async () => {
       const admin = await as('admin');
-      const r = await api.post('/api/admin/rooms').set(admin).send({ name: 'Room 8', departmentId: 'dept-opd' });
+      const r = await api.post('/api/admin/rooms').set(admin).send({ name: 'Room 10', departmentId: 'dept-opd' });
       expect(r.status).toBe(201);
-      expect(r.body).toMatchObject({ name: 'Room 8', departmentCode: 'OPD', active: true, staffNames: [] });
-      expect((await api.post('/api/admin/rooms').set(admin).send({ name: 'Room 8', departmentId: null })).status).toBe(409);
+      expect(r.body).toMatchObject({ name: 'Room 10', departmentCode: 'OPD', active: true, staffNames: [] });
+      expect((await api.post('/api/admin/rooms').set(admin).send({ name: 'Room 10', departmentId: null })).status).toBe(409);
       const list = await api.get('/api/admin/rooms').set(admin);
-      expect(list.body.find((x: { name: string }) => x.name === 'Room 3').staffNames).toEqual(['Dr. Claudine Uwase']);
+      expect(list.body.find((x: { name: string }) => x.name === 'Room 4').staffNames).toEqual(['Dr. Claudine Uwase']);
     });
   });
 
@@ -184,7 +184,7 @@ describeDb('admin API', () => {
 
     it('previews every template in both languages within one SMS', async () => {
       const res = await api.get('/api/admin/sms/templates').set(await as('admin'));
-      expect(res.body.templates).toHaveLength(18); // 9 templates x 2 languages
+      expect(res.body.templates).toHaveLength(20); // 10 templates x 2 languages
       for (const t of res.body.templates) {
         expect(t.fits, `${t.template} ${t.language}: ${t.text}`).toBe(true);
         expect(t.text, `${t.template} ${t.language}`).not.toContain('undefined');

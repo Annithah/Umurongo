@@ -74,7 +74,7 @@ describe('SMS templates', () => {
   it('renders the variables into the text', () => {
     const sms = renderSms('CALLED', 'EN', { number: 'OPD-024', room: 'Room 3' });
     expect(sms.text).toBe('Umurongo: It is your turn! OPD-024, please go to Room 3 now.');
-    expect(renderSms('JOINED', 'RW', { ...sampleSmsVars(), wait: waitPhrase('RW', 25) }).text).toContain('hafi iminota 25');
+    expect(renderSms('JOURNEY_STARTED', 'RW', { ...sampleSmsVars(), wait: waitPhrase('RW', 25) }).text).toContain('hafi iminota 25');
   });
 
   it('says when no doctor is available instead of a number', () => {

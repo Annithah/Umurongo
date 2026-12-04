@@ -5,7 +5,10 @@ import { clock, longDate } from '../lib/format';
 import QrCode from './QrCode';
 
 export interface PrintableTicket {
+  /** The visit number patients know, e.g. "21". */
   number: string;
+  /** Journey code (UMR-XXX-XXX): shown at the next facility if the patient is referred. */
+  code?: string;
   displayName: string;
   departmentNameRw: string;
   departmentNameEn: string;
@@ -30,6 +33,7 @@ export default function PrintTicket({ t }: { t: PrintableTicket }) {
         <p className="mt-1 text-base font-bold">{t.departmentNameRw}</p>
         <p className="text-sm">{t.departmentNameEn}</p>
         <p className="mt-1 text-sm">{t.displayName}</p>
+        {t.code && <p className="mt-1 font-heading text-lg font-black tracking-wider" data-testid="print-code">{t.code}</p>}
       </div>
       <div className="flex justify-center">
         <QrCode value={t.patientUrl} size={132} label={`QR code: ${t.patientUrl}`} />

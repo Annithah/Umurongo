@@ -1,3 +1,5 @@
+import type { ArrivalPathway, InsuranceType, ReturnPlacement, RoomSuggestion } from './visit';
+
 // Shared enums and API shapes used by both the API and the web app.
 // Enums mirror Umurongo_backend/prisma/schema.prisma. Keep them in sync.
 //
@@ -20,7 +22,7 @@ export const SERVING_ROLES: StaffRole[] = ['CLINICIAN', 'COUNTER'];
 export const STAFF_STATUSES = ['AVAILABLE', 'IN_CONSULTATION', 'IN_SURGERY', 'ON_BREAK', 'AWAY', 'OFF_DUTY'] as const;
 export type StaffStatus = (typeof STAFF_STATUSES)[number];
 
-export const DEPARTMENT_KINDS = ['CONSULTATION', 'LAB', 'CASHIER', 'PHARMACY', 'IMAGING', 'OTHER'] as const;
+export const DEPARTMENT_KINDS = ['RECEPTION', 'TRIAGE', 'CONSULTATION', 'LAB', 'CASHIER', 'PHARMACY', 'IMAGING', 'OTHER'] as const;
 export type DepartmentKind = (typeof DEPARTMENT_KINDS)[number];
 
 export const PRIORITIES = ['NORMAL', 'PRIORITY', 'EMERGENCY'] as const;
@@ -44,11 +46,18 @@ export const TICKET_STATUSES = [
   'NO_SHOW',
   'CANCELLED',
   'CLOSED',
+  // Lab results loop: the sample is taken and the patient waits for results (not in any line),
+  // then the results are ready and the patient returns to the room they came from. Status only.
+  'RESULTS_PROCESSING',
+  'RESULTS_READY',
 ] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 /** Tickets in these states still hold a place in a queue or a room. */
 export const ACTIVE_TICKET_STATUSES: TicketStatus[] = ['WAITING', 'CHECKED_IN', 'CALLED', 'IN_CONSULTATION'];
+
+/** Tickets in these states keep the visit open (a lab result still on its way counts). */
+export const OPEN_TICKET_STATUSES: TicketStatus[] = [...ACTIVE_TICKET_STATUSES, 'RESULTS_PROCESSING'];
 
 export const LANGUAGES = ['RW', 'EN'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -143,6 +152,8 @@ export interface DepartmentAdmin {
   requirementsRw: string;
   showOnTv: boolean;
   sortOrder: number;
+  /** Consultation: where a patient returning with lab results joins the room's line. */
+  returnPlacement: ReturnPlacement;
 }
 
 export interface RoomView {
@@ -195,7 +206,12 @@ export interface LoginResponse {
 /** A ticket as clinicians and counters see it. Never contains a phone number. */
 export interface QueueEntry {
   id: string;
+  /** Internal department number, e.g. "OPD-024". Staff screens only. */
   number: string;
+  /** The visit number patients see (TV, phone, SMS), e.g. 21. Null on older tickets. */
+  visitNumber: number | null;
+  /** What to show a patient: the visit number, or the department number on older tickets. */
+  displayNumber: string;
   status: TicketStatus;
   priority: Priority;
   priorityReason: PriorityReason;
@@ -213,6 +229,11 @@ export interface QueueEntry {
   roomName: string | null;
   /** The ticket this one was referred from, e.g. "OPD-024". */
   fromNumber: string | null;
+  /** Consultation room chosen at triage (or for a patient returning with results). */
+  assignedRoomId: string | null;
+  assignedRoomName: string | null;
+  /** True when the patient comes back to the same room with lab results. */
+  returning: boolean;
 }
 
 /** Reception only: adds the phone number (from the journey), the patient link token and the journey code. */
@@ -246,14 +267,47 @@ export interface StartJourneyResult extends RegisterResult {
   readyCheck: ReadyCheckView;
 }
 
+/** POST /api/check-ins/desk: reception checks a patient in (pathway, insurance type, Ready Check) and issues the visit ticket. */
+export interface DeskCheckInResult extends StartJourneyResult {
+  visitNumber: number;
+  arrivalPathway: ArrivalPathway;
+  insurance: InsuranceType;
+}
+
+/** Triage: the room suggestion with its reason, and every room of the department with its load. */
+export interface RoomChoiceView {
+  department: { id: string; code: string; nameEn: string };
+  /** Consultation departments triage can send to. */
+  departments: { id: string; code: string; nameEn: string; isOpen: boolean }[];
+  suggestion: RoomSuggestion | null;
+  rooms: {
+    roomId: string;
+    name: string;
+    doctorName: string | null;
+    doctorStatus: StaffStatus | null;
+    waiting: number;
+    servedToday: number;
+    assignable: boolean;
+    reason: string;
+  }[];
+}
+
 export interface MyQueueView {
   me: StaffPublic;
+  /** Decides the desk: triage assigns rooms, the lab marks results, consultation rooms see returning patients. */
+  departmentKind: DepartmentKind | null;
+  /** Lab only: patients whose sample is taken and whose results are being processed (status only). */
+  processing: QueueEntry[];
   current: QueueEntry | null;
   queue: QueueEntry[];
   todayCount: number;
   graceMinutes: number;
   /** Departments this counter can send a patient to next. */
   nextStepTargets: { id: string; code: string; nameEn: string; kind: DepartmentKind; isOpen: boolean }[];
+  /** Other rooms of this consultation department (send the patient to another room). */
+  otherRooms: { id: string; name: string; doctorName: string | null; doctorStatus: StaffStatus | null }[];
+  /** Other facilities this person can refer to (with their open departments). */
+  referralTargets: { id: string; name: string; type: FacilityType; departments: { id: string; code: string; nameEn: string; isOpen: boolean }[] }[];
 }
 
 // ─── Patient ticket page (public, by token) ─────────────────────────────────
@@ -291,7 +345,10 @@ export interface PublicTicketView {
   /** 0 when the ticket was issued, 1 when it is the patient's turn. */
   progress: number;
   staff: { available: number; onDuty: number };
+  /** The consultation room assigned at triage, or the room of the staff member serving. */
   room: string | null;
+  /** True when the patient goes back to the same room with lab results. */
+  returning?: boolean;
   staffName: string | null;
   calledAt: string | null;
   nextTicket: { token: string; number: string; nameEn: string; nameRw: string; locationEn: string; locationRw: string } | null;
@@ -337,6 +394,9 @@ export interface JourneyTimelineEntry {
   hospitalId: string;
   hospitalName: string;
   number: string;
+  /** The visit number at that facility (what the patient saw), or the number on older tickets. */
+  displayNumber: string;
+  roomName: string | null;
   departmentCode: string;
   kind: DepartmentKind;
   nameEn: string;
@@ -359,6 +419,9 @@ export interface JourneyLookupView {
   startFacility: FacilityRef;
   /** True when the journey started at the facility of the staff member asking. */
   atStartFacility: boolean;
+  /** Administrative route only (never clinical priority). */
+  arrivalPathway: ArrivalPathway;
+  insurance: InsuranceType;
   /** The latest referral to the facility asking, if any. */
   referral: ReferralView | null;
   /** True when reception can press "Arrived": a SENT referral to this facility and the journey is open. */
@@ -382,6 +445,8 @@ export interface IncomingReferral {
 /** POST /api/journeys/:id/arrive. */
 export interface ArriveResult {
   referral: ReferralView;
+  /** The same patient page as before (journey token): printed again on the hospital ticket. */
+  patientUrl: string;
   ticket: ReceptionEntry;
   peopleAhead: number;
   estimateMinutes: number | null;

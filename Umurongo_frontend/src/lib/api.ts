@@ -1,6 +1,19 @@
 // Typed API client. In development VITE_API_URL is empty and Vite proxies /api to the API.
 import type {
   AnalyticsView,
+  ArriveResult,
+  ArrivalPathway,
+  DeskCheckInResult,
+  IncomingReferral,
+  InsuranceType,
+  JourneyLookupView,
+  QueueEntry,
+  ReadyCheckItemKind,
+  ReadyCheckResult,
+  ReadyCheckUpdateResult,
+  ReferralReason,
+  ReferralView,
+  RoomChoiceView,
   AuditEntry,
   DepartmentAdmin,
   DepartmentQueue,
@@ -135,6 +148,19 @@ export interface WalkInInput {
   priorityReason: PriorityReason;
 }
 
+/** Desk check-in: tick boxes and types only (no ID or insurance numbers). */
+export interface DeskCheckInInput {
+  departmentId?: string;
+  displayName: string;
+  phone: string;
+  language: Language;
+  priority: Priority;
+  priorityReason: PriorityReason;
+  arrivalPathway: ArrivalPathway;
+  insurance: InsuranceType;
+  readyCheck: Partial<Record<ReadyCheckItemKind, ReadyCheckResult>>;
+}
+
 export interface StaffInput {
   fullName: string;
   email: string;
@@ -189,6 +215,15 @@ export const api = {
   noShow: (id: string) => request<ReceptionEntry>(`/tickets/${id}/no-show`, { method: 'POST' }),
   callAgain: (id: string) => request<{ ok: true }>(`/tickets/${id}/call-again`, { method: 'POST' }),
 
+  // Journeys: desk check-in, code lookup, expected referrals, arrival, Ready Check, visit complete
+  checkIn: (body: DeskCheckInInput) => request<DeskCheckInResult>('/journeys', { method: 'POST', body }),
+  lookup: (code: string) => request<JourneyLookupView>(`/journeys/lookup${q({ code })}`),
+  incoming: () => request<IncomingReferral[]>('/referrals/incoming?date=today'),
+  arrive: (journeyId: string) => request<ArriveResult>(`/journeys/${journeyId}/arrive`, { method: 'POST' }),
+  readyCheck: (journeyId: string, items: Partial<Record<ReadyCheckItemKind, ReadyCheckResult>>) =>
+    request<ReadyCheckUpdateResult>(`/journeys/${journeyId}/ready-check`, { method: 'PUT', body: items }),
+  completeVisit: (journeyId: string, reason: string) => request<{ id: string; status: string }>(`/journeys/${journeyId}/complete`, { method: 'POST', body: { reason } }),
+
   // My queue (clinicians and counters)
   myQueue: () => request<MyQueueView>('/me/queue'),
   callNext: () => request<MyQueueView & { called: MyQueueView['current'] }>('/me/call-next', { method: 'POST' }),
@@ -197,6 +232,16 @@ export const api = {
   refer: (departmentId: string) => request<MyQueueView>('/me/refer', { method: 'POST', body: { departmentId } }),
   myNoShow: () => request<MyQueueView>('/me/no-show', { method: 'POST' }),
   myCallAgain: () => request<MyQueueView>('/me/call-again', { method: 'POST' }),
+  /** Triage: the room suggestion (with its reason) and every room's load. */
+  roomChoices: (departmentId?: string) => request<RoomChoiceView>(`/me/rooms${q({ departmentId })}`),
+  assignRoom: (departmentId: string, roomId: string, reason?: string) =>
+    request<MyQueueView & { assigned: QueueEntry }>('/me/assign-room', { method: 'POST', body: { departmentId, roomId, reason: reason || null } }),
+  transferRoom: (roomId: string, reason: string) => request<MyQueueView & { assigned: QueueEntry }>('/me/transfer-room', { method: 'POST', body: { roomId, reason } }),
+  serviceDone: () => request<MyQueueView>('/me/service-done', { method: 'POST' }),
+  resultsReady: (ticketId: string) => request<MyQueueView & { returning: QueueEntry }>(`/tickets/${ticketId}/results-ready`, { method: 'POST' }),
+  /** Refer the patient being served to another facility (reason category only, never free text). */
+  referToFacility: (ticketId: string, toHospitalId: string, toDepartmentId: string, reasonCategory: ReferralReason) =>
+    request<MyQueueView & { referral: ReferralView }>(`/tickets/${ticketId}/referrals`, { method: 'POST', body: { toHospitalId, toDepartmentId, reasonCategory } }),
 
   // Admin
   settings: () => request<HospitalSettings & { retentionDays: number }>('/admin/settings'),
@@ -228,6 +273,7 @@ export const api = {
   },
 
   // Demo helpers
+  demoAccounts: () => request<{ email: string; name: string; facility: string; label: string }[]>('/dev/demo-accounts', { auth: false }),
   devSms: () => request<DevSms>('/dev/sms'),
   devReply: (phone: string, text: string) => request<{ matched: boolean; answer: string | null }>('/dev/sms/reply', { method: 'POST', body: { phone, text } }),
   devAdvance: () => request<{ log: string[] }>('/dev/advance', { method: 'POST' }),
