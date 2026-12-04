@@ -113,6 +113,15 @@ export interface HospitalSettings extends QueueSettings {
   feedbackSmsEnabled: boolean;
 }
 
+/** GET /admin/poster: the printable A4 check-in poster of one facility. */
+export interface PosterView {
+  name: string;
+  /** The number patients type on USSD, e.g. "201". */
+  shortCode: string;
+  checkInUrl: string;
+  ussdCode: string;
+}
+
 export interface DepartmentSummary {
   id: string;
   code: string;

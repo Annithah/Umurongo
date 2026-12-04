@@ -15,18 +15,19 @@ import {
   type DepartmentAdmin,
   type HospitalSettings,
   type JobRunView,
+  type PosterView,
   type RoomView,
   type SmsView,
   type StaffAdminView,
 } from '@umurongo/shared';
 import { prisma } from '../db';
-import { env, patientUrl } from '../env';
+import { checkInUrl, env, patientUrl, publicBaseUrl } from '../env';
 import { mustStaff, requireStaff } from '../auth';
 import { h, HttpError, notFound } from '../http';
 import { emit } from '../realtime';
 import { audit } from '../services/audit';
 import { analyticsCsv, buildAnalytics, parseRange } from '../services/analytics';
-import { toStaffPublic } from '../services/views';
+import { hospitalOf, toStaffPublic } from '../services/views';
 import { JOBS, runJob, type JobName } from '../jobs/jobs';
 import { withJobLock } from '../jobs/scheduler';
 import { hashToken, randomToken } from '../tokens';
@@ -211,7 +212,7 @@ async function newInvite(staffId: string) {
     where: { id: staffId },
     data: { inviteTokenHash: hashToken(token), inviteExpiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) },
   });
-  return { inviteUrl: `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/staff/invite/${token}`, expiresInDays: INVITE_DAYS };
+  return { inviteUrl: `${publicBaseUrl}/staff/invite/${token}`, expiresInDays: INVITE_DAYS };
 }
 
 adminRoutes.get('/admin/staff', h(async (_req, res) => res.json(await listStaffAdmin(mustStaff(res).hospitalId))));
@@ -277,6 +278,19 @@ adminRoutes.post(
     const invite = await newInvite(s.id);
     await audit({ hospitalId: admin.hospitalId, actorId: admin.id, action: 'STAFF_INVITE_RENEWED', entityType: 'Staff', entityId: s.id, detail: { email: s.email } });
     res.json(invite);
+  }),
+);
+
+// ─── Poster ─────────────────────────────────────────────────────────────────
+
+/** What the printable A4 poster of this facility shows: the QR check-in link and the USSD code. */
+adminRoutes.get(
+  '/admin/poster',
+  h(async (_req, res) => {
+    const hospital = await hospitalOf(mustStaff(res).hospitalId);
+    if (!hospital.shortCode) throw new HttpError(409, 'This facility has no poster number yet. Ask the Umurongo team to set one.');
+    const body: PosterView = { name: hospital.name, shortCode: hospital.shortCode, checkInUrl: checkInUrl(hospital.shortCode), ussdCode: env.USSD_CODE };
+    res.json(body);
   }),
 );
 

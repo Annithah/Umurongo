@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @umurongo/api\" \"npm run dev -w @umurongo/web\"",
+    "dev:lan": "node scripts/dev-lan.mjs",
     "dev:api": "npm run dev -w @umurongo/api",
     "dev:web": "npm run dev -w @umurongo/web",
     "build": "npm run build -w @umurongo/web",

@@ -7,9 +7,16 @@ const schema = z
     DATABASE_URL: z.string().min(1),
     JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
-    // Base URL of the web app, used in patient links (QR codes and SMS).
+    // Base URL of the web app as a patient's phone reaches it. Every QR code and SMS link uses it.
+    // `npm run dev:lan` sets it to this laptop's Wi-Fi address; on hosting it is the public web address.
+    PUBLIC_BASE_URL: z.string().url().optional(),
+    // The older name, still read when PUBLIC_BASE_URL is not set.
     PUBLIC_WEB_URL: z.string().url().default('http://localhost:5173'),
     PORT: z.coerce.number().default(4000),
+    // 0.0.0.0 = reachable from a phone on the same Wi-Fi.
+    HOST: z.string().default('0.0.0.0'),
+    // The USSD short code shown on posters. "*XXX#" until RURA approves one.
+    USSD_CODE: z.string().regex(/^\*[0-9X*]{2,10}#$/).default('*XXX#'),
     DB_POOL_SIZE: z.coerce.number().int().min(2).max(200).default(20),
     NODE_ENV: z.string().default('development'),
     // Pitch demo helpers (/api/dev/*). Always on outside production.
@@ -69,4 +76,8 @@ export const isTest = env.NODE_ENV === 'test';
 export const corsOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim());
 /** Dev-only routes (simulated SMS panel data, advance, reset) are on outside production or in demo mode. */
 export const devRoutesEnabled = env.NODE_ENV !== 'production' || env.DEMO_MODE;
-export const patientUrl = (token: string) => `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/t/${token}`;
+/** Where phones open the web app, without a trailing slash. Every QR code and SMS link starts with it. */
+export const publicBaseUrl = (env.PUBLIC_BASE_URL ?? env.PUBLIC_WEB_URL).replace(/\/$/, '');
+export const patientUrl = (token: string) => `${publicBaseUrl}/t/${token}`;
+/** The QR code on a facility's poster: self check-in, no account. */
+export const checkInUrl = (shortCode: string) => `${publicBaseUrl}/c/${shortCode}`;

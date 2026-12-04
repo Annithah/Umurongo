@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { MonitorPlay, LogIn } from 'lucide-react';
 import { en, rw } from '@umurongo/shared';
 import { Spinner } from './components/ui';
@@ -18,6 +18,7 @@ export default function App() {
         <Route path="/tv" element={<TvRedirect />} />
         <Route path="/tv/:hospitalId" element={<TvPage />} />
         <Route path="/staff/*" element={<StaffApp />} />
+        <Route path="/admin/posters" element={<Navigate to="/staff/admin/posters" replace />} />
         <Route path="/" element={<Landing />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

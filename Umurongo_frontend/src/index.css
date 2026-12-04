@@ -94,6 +94,13 @@
   .printable * {
     visibility: visible;
   }
+  /* The hidden app must take no room, or the printer adds blank pages. */
+  body:has(> .printable) > #root {
+    display: none;
+  }
+  .printable.printable-a4 {
+    width: 100%;
+  }
   .printable {
     display: block !important;
     position: absolute;

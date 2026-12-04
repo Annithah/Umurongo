@@ -9,7 +9,7 @@ Render's free PostgreSQL expires after 30 days, which is enough for a pitch, not
    Render reads `render.yaml` and proposes `umurongo-db` (PostgreSQL) and `umurongo-api` (web service).
 2. Render generates `JWT_SECRET` and `SMS_WEBHOOK_SECRET`. Fill in the two values it asks for:
    - `CORS_ORIGIN`: leave `https://example.com` for now, you set the Vercel URL in step 3.
-   - `PUBLIC_WEB_URL`: the same, for now.
+   - `PUBLIC_BASE_URL`: the same, for now.
 3. Click **Apply**. The build runs `npm ci` and `prisma migrate deploy`. Wait for **Live**.
 4. Open `https://<your-api>.onrender.com/api/health`. Expect `{"ok":true,"db":true,...}`.
 
@@ -30,8 +30,8 @@ Open `/api/health` a few minutes before a demo.
 
 ## 3. Connect the two
 
-In Render, `umurongo-api` > **Environment**, set both `CORS_ORIGIN` and `PUBLIC_WEB_URL` to the
-Vercel URL (no trailing slash). `PUBLIC_WEB_URL` is used in the QR code and SMS links, so it must
+In Render, `umurongo-api` > **Environment**, set both `CORS_ORIGIN` and `PUBLIC_BASE_URL` to the
+Vercel URL (no trailing slash). `PUBLIC_BASE_URL` is used in the QR code and SMS links, so it must
 be the address patients open. Save, and Render redeploys.
 
 ## 4. Load the demo data

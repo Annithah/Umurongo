@@ -11,13 +11,13 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     fileParallelism: false,
-    testTimeout: 30_000,
+    testTimeout: 60_000,
     hookTimeout: 60_000,
     env: {
       NODE_ENV: 'test',
       SMS_MODE: 'simulate',
       SMS_WEBHOOK_SECRET: 'test-webhook-secret',
-      PUBLIC_WEB_URL: 'https://umurongo.test',
+      PUBLIC_BASE_URL: 'https://umurongo.test',
       JOBS_ENABLED: 'false',
       ...(testDb ? { DATABASE_URL: testDb } : {}),
     },

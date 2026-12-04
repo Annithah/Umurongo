@@ -265,6 +265,13 @@ export function Choices<T extends string>({
 // ─── Printing ───────────────────────────────────────────────────────────────
 
 /** A copy of `children` placed directly under <body>: hidden on screen, the only thing printed by window.print(). */
-export function Printable({ children }: { children: ReactNode }) {
-  return createPortal(<div className="printable print-only">{children}</div>, document.body);
+export function Printable({ children, a4 = false }: { children: ReactNode; a4?: boolean }) {
+  return createPortal(
+    <div className={`printable print-only ${a4 ? 'printable-a4' : ''}`}>
+      {/* After index.css in the page, so it wins over the A6 ticket size while this is shown. */}
+      {a4 && <style>{'@media print { @page { size: A4; margin: 12mm; } }'}</style>}
+      {children}
+    </div>,
+    document.body,
+  );
 }

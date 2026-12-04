@@ -13,6 +13,7 @@ import {
   Menu,
   MessageSquareText,
   MonitorPlay,
+  QrCode,
   Settings,
   Stethoscope,
   Timer,
@@ -43,6 +44,7 @@ const StaffAccounts = lazy(() => import('./admin/StaffAccounts'));
 const SmsTemplates = lazy(() => import('./admin/SmsTemplates'));
 const SettingsPage = lazy(() => import('./admin/Settings'));
 const Jobs = lazy(() => import('./admin/Jobs'));
+const Posters = lazy(() => import('./admin/Posters'));
 const Audit = lazy(() => import('./admin/Audit'));
 
 type Item = { to: string; label: string; icon: LucideIcon; roles: StaffRole[]; group?: 'admin' };
@@ -62,6 +64,7 @@ const MENU: Item[] = [
   { to: 'admin/rooms', label: 'Rooms', icon: DoorOpen, roles: A, group: 'admin' },
   { to: 'admin/staff', label: 'Staff accounts', icon: Users, roles: A, group: 'admin' },
   { to: 'admin/sms-templates', label: 'SMS templates', icon: MessageSquareText, roles: A, group: 'admin' },
+  { to: 'admin/posters', label: 'Check-in poster', icon: QrCode, roles: A, group: 'admin' },
   { to: 'admin/settings', label: 'Queue settings', icon: Settings, roles: A, group: 'admin' },
   { to: 'admin/jobs', label: 'Background jobs', icon: Timer, roles: A, group: 'admin' },
   { to: 'admin/audit', label: 'Audit log', icon: History, roles: A, group: 'admin' },
@@ -203,6 +206,7 @@ function Shell({ me }: { me: StaffMe }) {
                   <Route path="admin/rooms" element={<Rooms />} />
                   <Route path="admin/staff" element={<StaffAccounts me={me} />} />
                   <Route path="admin/sms-templates" element={<SmsTemplates />} />
+                  <Route path="admin/posters" element={<Posters />} />
                   <Route path="admin/settings" element={<SettingsPage />} />
                   <Route path="admin/jobs" element={<Jobs />} />
                   <Route path="admin/audit" element={<Audit />} />

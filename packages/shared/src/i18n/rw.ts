@@ -125,6 +125,18 @@ export const rw: Messages = {
     OFF_DUTY: 'Ntari ku kazi',
   },
 
+  poster: {
+    title: 'Iyandikishe ukoresheje telefoni yawe',
+    steps: [
+      'Fungura kamera ya telefoni yawe, uyerekeze kuri iyi kode.',
+      'Subiza ibibazo bike bigufi.',
+      'Bona nimero yawe, wicare, utegereze guhamagarwa.',
+    ],
+    noInternet: 'Nta interineti ufite?',
+    ussd: (code: string, facility: string) => `Kanda ${code} hanyuma wandike ${facility}`,
+    help: 'Ukeneye ubufasha? Baza aho bakirira abarwayi.',
+  },
+
   print: {
     ticket: 'Itike',
     scan: 'Suzuma kugira ngo ukurikire umwanya wawe',

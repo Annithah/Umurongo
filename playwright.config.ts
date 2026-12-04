@@ -34,7 +34,7 @@ export default defineConfig({
         NODE_ENV: 'development',
         JOBS_ENABLED: 'false',
         SMS_MODE: 'simulate',
-        PUBLIC_WEB_URL: WEB_URL,
+        PUBLIC_BASE_URL: WEB_URL,
         CORS_ORIGIN: WEB_URL,
       },
     },

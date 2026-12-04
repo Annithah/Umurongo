@@ -13,7 +13,7 @@ server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
 attachRealtime(server);
 
-server.listen(env.PORT, () => {
+server.listen(env.PORT, env.HOST, () => {
   console.log(`Umurongo API listening on http://localhost:${env.PORT}/api/health (SMS: ${env.SMS_MODE})`);
   if (env.JOBS_ENABLED) startScheduler();
 });

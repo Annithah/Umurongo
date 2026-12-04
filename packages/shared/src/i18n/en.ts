@@ -137,6 +137,18 @@ export const en = {
     OFF_DUTY: 'Off duty',
   } satisfies Record<StaffStatus, string>,
 
+  poster: {
+    title: 'Check in with your phone',
+    steps: [
+      'Open your phone camera and point it at this code.',
+      'Answer a few short questions.',
+      'Get your number, sit down, and wait to be called.',
+    ],
+    noInternet: 'No internet?',
+    ussd: (code: string, facility: string) => `Dial ${code} then type ${facility}`,
+    help: 'Need help? Ask at reception.',
+  },
+
   print: {
     ticket: 'Ticket',
     scan: 'Scan to follow your place in line',

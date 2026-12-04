@@ -23,6 +23,7 @@ import type {
   Language,
   LoginResponse,
   MyQueueView,
+  PosterView,
   Priority,
   PriorityReason,
   PublicJourneyView,
@@ -271,6 +272,8 @@ export const api = {
     const filename = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'umurongo.csv';
     return { blob: await res.blob(), filename };
   },
+
+  poster: () => request<PosterView>('/admin/poster'),
 
   // Demo helpers
   demoAccounts: () => request<{ email: string; name: string; facility: string; label: string }[]>('/dev/demo-accounts', { auth: false }),

@@ -17,8 +17,12 @@ async function failure(p: Promise<unknown>): Promise<ApiError> {
   throw new Error('Expected the request to fail');
 }
 
-/** Reads a Blob as text (jsdom's Blob has no .text()). */
+/**
+ * Reads a Blob as text. The blob comes from Response.blob(): Node's own Blob on Node 20 (has .text()),
+ * jsdom's on newer versions (only readable with FileReader).
+ */
 function blobText(b: Blob): Promise<string> {
+  if (typeof b.text === 'function') return b.text();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
