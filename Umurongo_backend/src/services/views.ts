@@ -6,6 +6,9 @@ import {
   SERVING_ROLES,
   buildJourney,
   displayNumber,
+  canRequest,
+  pauseStateOf,
+  roomLabel,
   estimateWaitMinutes,
   queueProgress,
   sortQueue,
@@ -41,15 +44,18 @@ const lines = (text: string) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
+/** Who serves a line. Receptionists only count for the reception line (the one they are assigned to). */
+const LINE_ROLES: Staff['role'][] = [...SERVING_ROLES, 'RECEPTIONIST'];
+
 /** Statuses that count as "serving the queue" (see isServingStatus in packages/shared). */
 export const SERVING_STATUSES = ['AVAILABLE', 'IN_CONSULTATION'] as const;
 
 export async function servingStaffCount(departmentId: string) {
-  return prisma.staff.count({ where: { departmentId, active: true, role: { in: SERVING_ROLES }, status: { in: [...SERVING_STATUSES] } } });
+  return prisma.staff.count({ where: { departmentId, active: true, role: { in: LINE_ROLES }, status: { in: [...SERVING_STATUSES] } } });
 }
 
 export async function onDutyStaffCount(departmentId: string) {
-  return prisma.staff.count({ where: { departmentId, active: true, role: { in: SERVING_ROLES }, status: { not: 'OFF_DUTY' } } });
+  return prisma.staff.count({ where: { departmentId, active: true, role: { in: LINE_ROLES }, status: { not: 'OFF_DUTY' } } });
 }
 
 export const avgMinutesOf = (d: Pick<Department, 'avgMinutes'>, h: Pick<Hospital, 'defaultConsultMinutes'>) =>
@@ -92,7 +98,7 @@ export async function waitingOrder(departmentId: string, roomId?: LineScope) {
 
 /** Staff serving one consultation room (Available or In consultation). */
 export async function servingInRoom(roomId: string) {
-  return prisma.staff.count({ where: { roomId, active: true, role: { in: SERVING_ROLES }, status: { in: [...SERVING_STATUSES] } } });
+  return prisma.staff.count({ where: { roomId, active: true, role: { in: LINE_ROLES }, status: { in: [...SERVING_STATUSES] } } });
 }
 
 /** A ticket as clinicians, counters and the queue board see it. No phone number. */
@@ -121,6 +127,9 @@ export function toQueueEntry(t: FullTicket): QueueEntry {
     assignedRoomId: t.roomId,
     assignedRoomName: t.room?.name ?? null,
     returning: t.returning,
+    pauseState: pauseStateOf(t),
+    pausedAt: iso(t.pausedAt),
+    missCount: t.missCount,
   };
 }
 
@@ -189,7 +198,7 @@ async function computeDepartmentSummaries(hospitalId: string): Promise<Departmen
     }),
     prisma.staff.groupBy({
       by: ['departmentId'],
-      where: { hospitalId, active: true, role: { in: SERVING_ROLES }, status: { in: [...SERVING_STATUSES] } },
+      where: { hospitalId, active: true, role: { in: LINE_ROLES }, status: { in: [...SERVING_STATUSES] } },
       _count: { _all: true },
     }),
     prisma.ticket.findMany({
@@ -245,8 +254,22 @@ export async function positionOf(t: { id: string; departmentId: string; departme
     ahead,
     estimate: index < 0 ? null : estimateWaitMinutes(ahead, avgMinutesOf(t.department, hospital), available),
     available,
+    line,
   };
 }
+
+/** How much of a long line a patient page shows. */
+const LINE_SHOWN = 30;
+
+/** Who is being served in one line now (a room's line, or the department's general line). */
+const servingNow = (departmentId: string, roomId: string | null) =>
+  shared(`servingNow:${departmentId}:${roomId}`, () =>
+    prisma.ticket.findMany({
+      where: { departmentId, status: { in: ['CALLED', 'IN_CONSULTATION'] }, ...(roomId ? { OR: [{ roomId }, { staff: { roomId } }] } : {}) },
+      orderBy: { calledAt: 'desc' },
+      select: { number: true, visitNumber: true },
+    }),
+  );
 
 /** The patient's live ticket, looked up by link token. No phone number, no other patients' names. */
 export async function buildPublicTicketView(token: string): Promise<PublicTicketView> {
@@ -261,8 +284,10 @@ export async function buildPublicTicketView(token: string): Promise<PublicTicket
   });
   if (!t) throw notFound('Ticket not found');
 
-  const [pos, onDuty] = await Promise.all([positionOf(t), shared(`onDuty:${t.departmentId}`, () => onDutyStaffCount(t.departmentId))]);
+  const [pos, serving, onDuty] = await Promise.all([positionOf(t), servingNow(t.departmentId, t.roomId), shared(`onDuty:${t.departmentId}`, () => onDutyStaffCount(t.departmentId))]);
   const next = t.status === 'REFERRED' ? t.childTickets[0] : undefined;
+  const room = t.room ?? t.staff?.room ?? null;
+  const shown = pos.line.filter((x, i) => i < LINE_SHOWN || x.id === t.id);
 
   return {
     token: t.publicToken,
@@ -287,7 +312,12 @@ export async function buildPublicTicketView(token: string): Promise<PublicTicket
     estimateMinutes: pos.estimate,
     progress: ['CALLED', 'IN_CONSULTATION', 'DONE', 'REFERRED', 'RESULTS_PROCESSING', 'RESULTS_READY'].includes(t.status) ? 1 : queueProgress(pos.ahead, t.aheadAtJoin),
     staff: { available: pos.available, onDuty },
-    room: t.room?.name ?? t.staff?.room?.name ?? null,
+    room: room?.name ?? null,
+    roomRw: room ? roomLabel(room, 'RW') : null,
+    line: shown.map((x) => ({ number: displayNumber(x), me: x.id === t.id })),
+    nowServing: serving.map(displayNumber),
+    pause: { state: pauseStateOf(t), canPause: canRequest(t, 'PAUSE', t.department.pauseAllowed), maxMinutes: t.department.maxPauseMinutes },
+    missCount: t.missCount,
     returning: t.returning,
     staffName: t.staff?.fullName ?? null,
     calledAt: iso(t.calledAt),
@@ -321,21 +351,31 @@ async function computeTvView(hospitalId: string): Promise<TvView> {
   const hospital = await hospitalOf(hospitalId);
   const [calls, departments, staff] = await Promise.all([
     prisma.callLog.findMany({ where: { hospitalId }, orderBy: { at: 'desc' }, take: 6 }),
-    prisma.department.findMany({ where: { hospitalId, showOnTv: true }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] }),
+    prisma.department.findMany({ where: { hospitalId, OR: [{ showOnTv: true }, { kind: 'RECEPTION' }] }, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] }),
     listStaff({ hospitalId, role: { in: SERVING_ROLES }, status: { not: 'OFF_DUTY' } }),
   ]);
   const boards = await Promise.all(
     departments.map(async (d) => {
       const [line, serving] = await Promise.all([
         waitingOrder(d.id),
-        prisma.ticket.findFirst({ where: { departmentId: d.id, status: { in: ['CALLED', 'IN_CONSULTATION'] } }, orderBy: { calledAt: 'desc' }, select: { number: true, visitNumber: true } }),
+        prisma.ticket.findMany({ where: { departmentId: d.id, status: { in: ['CALLED', 'IN_CONSULTATION'] } }, orderBy: { calledAt: 'desc' }, select: { number: true, visitNumber: true, calledAt: true, staff: { select: { room: true } } } }),
       ]);
-      return { code: d.code, nameEn: d.nameEn, nameRw: d.nameRw, nowServing: serving ? displayNumber(serving) : null, next: line.slice(0, 4).map(displayNumber), waitingCount: line.length };
+      return {
+        code: d.code,
+        kind: d.kind,
+        nameEn: d.nameEn,
+        nameRw: d.nameRw,
+        nowServing: serving[0] ? displayNumber(serving[0]) : null,
+        next: line.slice(0, 8).map(displayNumber),
+        waitingCount: line.length,
+        showOnTv: d.showOnTv,
+        serving: serving.map((s) => ({ number: displayNumber(s), room: s.staff?.room?.name ?? '', roomRw: s.staff?.room ? roomLabel(s.staff.room, 'RW') : '', calledAt: iso(s.calledAt) ?? '' })),
+      };
     }),
   );
   return {
     hospital: { id: hospital.id, name: hospital.name },
-    calls: calls.map((c) => ({ ticketNumber: c.ticketNumber, room: c.room, staffName: c.staffName, at: c.at.toISOString() })),
+    calls: calls.map((c) => ({ ticketNumber: c.ticketNumber, room: c.room, roomRw: c.roomRw || roomLabel({ name: c.room }, 'RW'), staffName: c.staffName, at: c.at.toISOString() })),
     departments: boards,
     staff: staff.map((s) => ({ id: s.id, fullName: s.fullName, status: s.status, roomName: s.roomName, departmentCode: s.departmentCode })),
     serverTime: new Date().toISOString(),

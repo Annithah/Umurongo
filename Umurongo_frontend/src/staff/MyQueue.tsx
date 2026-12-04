@@ -11,6 +11,7 @@ import { duration, minutesBetween, mmss } from '../lib/format';
 import { useLiveRefetch, useRooms } from '../lib/socket';
 import { Chip, PriorityChip, STAFF_STATUS_LABEL, STAFF_STATUS_TONE, StaffStatusChip } from '../components/StatusChip';
 import { Dialog, EmptyState, ErrorState, Spinner, useToast } from '../components/ui';
+import PauseActions from './PauseActions';
 import NoShowButton from './NoShowButton';
 import { ReasonDialog } from './ReasonDialog';
 import { REFERRAL_REASON_LABEL } from './labels';
@@ -175,7 +176,9 @@ function WaitingList({ queue }: { queue: QueueEntry[] }) {
                   {t.returning && <Chip tone="green">Returning with results</Chip>}
                   {t.assignedRoomName && <Chip tone="navy">{t.assignedRoomName}</Chip>}
                   {t.channel === 'REFERRAL' && <Chip tone="navy">Referred</Chip>}
+                  {t.missCount > 0 && <Chip tone="amber">Missed a call</Chip>}
                 </div>
+                <PauseActions t={t} invalidate={[['myQueue']]} />
               </div>
               {t.priority !== 'NORMAL' && <PriorityChip priority={t.priority} reason={t.priorityReason} />}
             </li>

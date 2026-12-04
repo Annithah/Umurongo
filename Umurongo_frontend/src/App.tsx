@@ -6,6 +6,8 @@ import { Spinner } from './components/ui';
 
 // Each audience gets its own bundle: a patient on a slow phone never downloads staff code.
 const TicketPage = lazy(() => import('./patient/TicketPage'));
+const CheckInPage = lazy(() => import('./patient/CheckInPage'));
+const UssdPhone = lazy(() => import('./dev/UssdPhone'));
 const TvPage = lazy(() => import('./tv/TvPage'));
 const TvRedirect = lazy(() => import('./tv/TvRedirect'));
 const StaffApp = lazy(() => import('./staff/StaffApp'));
@@ -15,6 +17,8 @@ export default function App() {
     <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="/t/:token" element={<TicketPage />} />
+        <Route path="/c/:code" element={<CheckInPage />} />
+        <Route path="/dev/ussd" element={<UssdPhone />} />
         <Route path="/tv" element={<TvRedirect />} />
         <Route path="/tv/:hospitalId" element={<TvPage />} />
         <Route path="/staff/*" element={<StaffApp />} />

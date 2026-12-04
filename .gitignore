@@ -11,3 +11,4 @@ playwright-report/
 backups/
 *.dump
 scripts/load/results.json
+.e2e-dist/

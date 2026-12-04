@@ -36,6 +36,10 @@ const EMPTY: Draft = {
   requirementsRw: '',
   showOnTv: true,
   returnPlacement: 'AFTER_CURRENT',
+  pauseAllowed: true,
+  maxPauseMinutes: 15,
+  responseMinutes: 10,
+  maxMisses: 2,
   sortOrder: 100,
 };
 
@@ -176,7 +180,21 @@ function DepartmentDialog({ id, initial, onClose }: { id?: string; initial: Draf
             <textarea id="d-req-rw" className="input min-h-[120px] py-2" value={d.requirementsRw} onChange={(e) => set('requirementsRw', e.target.value)} maxLength={1000} lang="rw" />
           </Field>
         </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Short break, minutes" id="d-pause" help="Longer breaks show as late to staff">
+            <input id="d-pause" type="number" min={5} max={120} className="input" value={d.maxPauseMinutes} onChange={(e) => set('maxPauseMinutes', Number(e.target.value))} />
+          </Field>
+          <Field label="Answer a call within, minutes" id="d-response" help="After that the call is missed">
+            <input id="d-response" type="number" min={1} max={60} className="input" value={d.responseMinutes} onChange={(e) => set('responseMinutes', Number(e.target.value))} />
+          </Field>
+          <Field label="Missed calls before leaving the line" id="d-misses">
+            <input id="d-misses" type="number" min={1} max={5} className="input" value={d.maxMisses} onChange={(e) => set('maxMisses', Number(e.target.value))} />
+          </Field>
+        </div>
         <div className="flex flex-wrap gap-6">
+          <label className="flex min-h-touch items-center gap-2 font-semibold">
+            <input type="checkbox" className="h-5 w-5" checked={d.pauseAllowed} onChange={(e) => set('pauseAllowed', e.target.checked)} /> Patients may ask for a short break
+          </label>
           <label className="flex min-h-touch items-center gap-2 font-semibold">
             <input type="checkbox" className="h-5 w-5" checked={d.isOpen} onChange={(e) => set('isOpen', e.target.checked)} /> Open (reception can register patients)
           </label>

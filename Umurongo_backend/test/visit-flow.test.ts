@@ -80,7 +80,7 @@ describeDb('visit flow (V3)', () => {
     expect(logged.reason).toBe('Seen by Dr. Habimana last week');
     expect(logged.detail).toMatchObject({ suggested: 'Room 8', chosen: 'Room 6', overridden: true });
     const sms = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: ok.body.assigned.id, template: 'ROOM_ASSIGNED' } });
-    expect(sms.body).toContain('Room 6');
+    expect(sms.body).toContain('Icyumba 6');
   });
 
   it('triage assigns visit 21 to the suggested room (Room 8), audited with the reason', async () => {
@@ -114,7 +114,7 @@ describeDb('visit flow (V3)', () => {
     const tv = await api.get('/api/public/tv/dh-demo');
     expect(tv.body.calls[0]).toMatchObject({ ticketNumber: '21', room: 'Room 8' });
     const sms = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: called.id, template: 'CALLED' } });
-    expect(sms.body).toBe('Umurongo: Igihe cyawe kirageze! 21, jya kuri Room 8 ubu.');
+    expect(sms.body).toBe('Umurongo: Igihe cyawe kirageze! 21, jya kuri Icyumba 8 ubu.');
     expect((await api.post('/api/me/start').set(h)).status).toBe(200);
     // Lab only: a doctor cannot mark "service done".
     expect((await api.post('/api/me/service-done').set(h)).status).toBe(409);
@@ -150,7 +150,7 @@ describeDb('visit flow (V3)', () => {
     expect(ready.body.returning).toMatchObject({ visitNumber: 21, departmentCode: 'OPD', assignedRoomName: 'Room 8', returning: true });
     expect((await api.post(`/api/tickets/${called.id}/results-ready`).set(labH)).status).toBe(409);
     const sms = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: ready.body.returning.id, template: 'RESULTS_READY' } });
-    expect(sms.body).toContain('Room 8');
+    expect(sms.body).toContain('Icyumba 8');
     expect(sms.body).toContain('21');
 
     // AFTER_CURRENT (default): 21 is ahead of 22, who was waiting for Room 8 first.

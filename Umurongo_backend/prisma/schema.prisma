@@ -128,15 +128,61 @@ enum TicketStatus {
   // Lab results loop (status only, never result content).
   RESULTS_PROCESSING
   RESULTS_READY
+  // Left for a short time (confirmed by staff): keeps the visit open, skipped by "Call next".
+  PAUSED
+  // Did not come after maxMisses calls: out of the line, visit open, reception can re-enter it.
+  MISSED
 }
 
-/** How the patient came: administrative route only, never clinical priority. */
+/**
+ * A patient's request that staff must confirm.
+ */
+enum PauseRequest {
+  PAUSE
+  RESUME
+}
+
+/**
+ * Self check-in (QR or USSD) before it becomes a visit.
+ */
+enum CheckInStatus {
+  // A document is missing: the patient cannot join the line yet.
+  MISSING_ITEMS
+  // The patient asked reception for help; reception can let them in with a reason.
+  HELP_REQUESTED
+  COMPLETED
+  EXPIRED
+}
+
+/**
+ * Every handoff between roles, as a fixed list. The text is built from it, never typed by anyone.
+ */
+enum NotificationKind {
+  PATIENT_WAITING
+  ROOM_ASSIGNED
+  PATIENT_SENT
+  RESULTS_READY
+  REFERRAL_SENT
+  REFERRAL_ARRIVED
+  CHECK_IN
+  HELP_REQUESTED
+  PAUSE_REQUESTED
+  RESUME_REQUESTED
+  CALL_MISSED
+  STAFF_MESSAGE
+}
+
+/**
+ * How the patient came: administrative route only, never clinical priority.
+ */
 enum ArrivalPathway {
   DIRECT
   REFERRED
 }
 
-/** Insurance TYPE only. Never an insurance number. */
+/**
+ * Insurance TYPE only. Never an insurance number.
+ */
 enum InsuranceType {
   MUTUELLE
   RAMA
@@ -151,7 +197,9 @@ enum CheckInChannel {
   USSD
 }
 
-/** Where a patient returning with lab results joins the room's line. */
+/**
+ * Where a patient returning with lab results joins the room's line.
+ */
 enum ReturnPlacement {
   AFTER_CURRENT
   END
@@ -206,42 +254,52 @@ model Hospital {
   callLogs        CallLog[]
   auditLogs       AuditLog[]
   smsMessages     SmsMessage[]
+  checkIns        CheckIn[]
+  notifications   Notification[]
 }
 
 model Department {
-  id             String         @id @default(cuid())
-  hospitalId     String
-  code           String // e.g. OPD, LAB, CSH, PHA
-  kind           DepartmentKind @default(CONSULTATION)
-  nameEn         String
-  nameRw         String
-  prefix         String
+  id              String          @id @default(cuid())
+  hospitalId      String
+  code            String // e.g. OPD, LAB, CSH, PHA
+  kind            DepartmentKind  @default(CONSULTATION)
+  nameEn          String
+  nameRw          String
+  prefix          String
   // Average minutes per patient; null = use Hospital.defaultConsultMinutes.
-  avgMinutes     Int?
-  isOpen         Boolean        @default(true)
-  opensAt        String         @default("07:00")
-  closesAt       String         @default("19:00")
-  lastClosedOn   String? // Kigali date "YYYY-MM-DD" of the last daily close
-  locationEn     String         @default("")
-  locationRw     String         @default("")
+  avgMinutes      Int?
+  isOpen          Boolean         @default(true)
+  opensAt         String          @default("07:00")
+  closesAt        String          @default("19:00")
+  lastClosedOn    String? // Kigali date "YYYY-MM-DD" of the last daily close
+  locationEn      String          @default("")
+  locationRw      String          @default("")
   // "What to bring": one item per line.
-  requirementsEn String         @default("")
-  requirementsRw String         @default("")
-  showOnTv       Boolean        @default(true)
-  sortOrder      Int            @default(0)
+  requirementsEn  String          @default("")
+  requirementsRw  String          @default("")
+  showOnTv        Boolean         @default(true)
+  sortOrder       Int             @default(0)
   // Daily ticket counter: reset when counterDate is not today (see packages/shared queue rules).
-  dailyCounter   Int            @default(0)
-  counterDate    DateTime       @default(now()) @db.Date
+  dailyCounter    Int             @default(0)
+  counterDate     DateTime        @default(now()) @db.Date
   // Consultation rooms: where a patient returning with lab results joins the room's line.
   returnPlacement ReturnPlacement @default(AFTER_CURRENT)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  // Pause ("Gusohoka akanya gato") and missed calls.
+  pauseAllowed    Boolean         @default(true)
+  maxPauseMinutes Int             @default(15)
+  // A called patient not started within responseMinutes missed the call and goes to the end of the
+  // line; after maxMisses misses they leave the line (the visit stays open).
+  responseMinutes Int             @default(10)
+  maxMisses       Int             @default(2)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
-  hospital    Hospital   @relation(fields: [hospitalId], references: [id])
-  rooms       Room[]
-  staff       Staff[]
-  tickets     Ticket[]
-  referralsIn Referral[]
+  hospital      Hospital       @relation(fields: [hospitalId], references: [id])
+  rooms         Room[]
+  staff         Staff[]
+  tickets       Ticket[]
+  referralsIn   Referral[]
+  notifications Notification[]
 
   @@unique([hospitalId, code])
 }
@@ -251,6 +309,8 @@ model Room {
   hospitalId   String
   departmentId String?
   name         String
+  // What patients read in Kinyarwanda. Empty: "Room 8" is shown as "Icyumba 8".
+  nameRw       String   @default("")
   // Last tie-break of room assignment (lowest number first). Read from the name when empty.
   number       Int?
   active       Boolean  @default(true)
@@ -285,14 +345,17 @@ model Staff {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  hospital        Hospital         @relation(fields: [hospitalId], references: [id])
-  department      Department?      @relation(fields: [departmentId], references: [id])
-  room            Room?            @relation(fields: [roomId], references: [id])
-  assignedTickets Ticket[]         @relation("TicketStaff")
-  preferredBy     Ticket[]         @relation("TicketPreferredStaff")
-  auditLogs       AuditLog[]
-  referralsSent   Referral[]
-  readyChecks     ReadyCheckItem[]
+  hospital          Hospital           @relation(fields: [hospitalId], references: [id])
+  department        Department?        @relation(fields: [departmentId], references: [id])
+  room              Room?              @relation(fields: [roomId], references: [id])
+  assignedTickets   Ticket[]           @relation("TicketStaff")
+  preferredBy       Ticket[]           @relation("TicketPreferredStaff")
+  auditLogs         AuditLog[]
+  referralsSent     Referral[]
+  readyChecks       ReadyCheckItem[]
+  notifications     Notification[]     @relation("NotificationStaff")
+  notificationsSent Notification[]     @relation("NotificationSender")
+  notificationReads NotificationRead[]
 }
 
 /**
@@ -332,6 +395,7 @@ model Journey {
   tickets         Ticket[]
   referrals       Referral[]
   readyCheckItems ReadyCheckItem[]
+  checkIn         CheckIn?
 
   @@index([startHospitalId, startedAt])
   @@index([status, expiresAt])
@@ -421,6 +485,12 @@ model Ticket {
   calledAt         DateTime?
   startedAt        DateTime?
   finishedAt       DateTime?
+  // Pause / resume asked by the patient (phone or USSD), waiting for staff to confirm.
+  pauseRequest     PauseRequest?
+  pauseRequestedAt DateTime?
+  pausedAt         DateTime?
+  // Calls this patient did not answer.
+  missCount        Int            @default(0)
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -520,6 +590,7 @@ model CallLog {
   hospitalId   String
   ticketNumber String
   room         String
+  roomRw       String   @default("")
   staffName    String
   at           DateTime @default(now())
 
@@ -541,4 +612,80 @@ model JobRun {
   error      String?
 
   @@index([job, startedAt])
+}
+
+/**
+ * Self check-in by QR code or USSD. Readiness is what the patient says they have (yes / no), never a
+ * number or a photo. It becomes a journey when every needed document is there, or when reception
+ * lets the patient in with a reason. Not completed in 30 minutes: EXPIRED, and the phone is removed.
+ */
+model CheckIn {
+  id             String               @id @default(cuid())
+  hospitalId     String
+  // Random, unguessable: the patient's phone uses it until the visit exists.
+  token          String               @unique
+  channel        CheckInChannel       @default(QR)
+  status         CheckInStatus
+  displayName    String
+  // Moved to the journey on completion and removed from here.
+  phone          String?
+  language       Language             @default(RW)
+  arrivalPathway ArrivalPathway       @default(DIRECT)
+  insurance      InsuranceType        @default(NONE)
+  // Items the patient says they do not have with them.
+  missingItems   ReadyCheckItemKind[]
+  journeyId      String?              @unique
+  helpAt         DateTime?
+  // Reception let the patient in without every document.
+  overrideReason String?
+  // Reception has seen the documents (Ready Check).
+  verifiedAt     DateTime?
+  expiresAt      DateTime
+  completedAt    DateTime?
+  createdAt      DateTime             @default(now())
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id])
+  journey  Journey? @relation(fields: [journeyId], references: [id])
+
+  @@index([hospitalId, createdAt])
+  @@index([status, expiresAt])
+}
+
+/**
+ * A handoff between roles, for one person (staffId), one department (departmentId) or a role
+ * (reception). Numbers and places only: no names, no phone numbers, no free text.
+ */
+model Notification {
+  id           String           @id @default(cuid())
+  hospitalId   String
+  kind         NotificationKind
+  staffId      String?
+  departmentId String?
+  role         StaffRole?
+  text         String
+  ticketId     String?
+  senderId     String?
+  createdAt    DateTime         @default(now())
+
+  hospital   Hospital           @relation(fields: [hospitalId], references: [id])
+  staff      Staff?             @relation("NotificationStaff", fields: [staffId], references: [id])
+  department Department?        @relation(fields: [departmentId], references: [id])
+  sender     Staff?             @relation("NotificationSender", fields: [senderId], references: [id])
+  reads      NotificationRead[]
+
+  @@index([hospitalId, createdAt])
+}
+
+/**
+ * Read state is per person, so one colleague reading an alert does not hide it from the others.
+ */
+model NotificationRead {
+  notificationId String
+  staffId        String
+  readAt         DateTime @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  staff        Staff        @relation(fields: [staffId], references: [id])
+
+  @@id([notificationId, staffId])
 }

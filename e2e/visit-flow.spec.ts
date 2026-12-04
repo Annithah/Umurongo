@@ -84,13 +84,13 @@ test('visit 21: desk check-in -> triage -> Room 8 -> lab -> results ready -> bac
   await nurse.getByRole('button', { name: 'Send to Room 8' }).click();
   await expect(nurse.getByTestId('assign-room')).toHaveCount(0);
   // The phone shows the room live.
-  await expect(phone.getByTestId('assigned-room')).toHaveText(rw.ticket.yourRoom('Room 8'));
+  await expect(phone.getByTestId('assigned-room')).toHaveText(rw.ticket.yourRoom('Icyumba 8'));
 
   // 3. Room 8: the elderly priority patient in the general line first, then visit 21.
   const doctor = await signIn(browser, 'didier@dh.demo');
   await expect(doctor.getByTestId('waiting-row').nth(1)).toContainText('21');
   await callUntil(doctor, '21');
-  await expect(phone.getByRole('alertdialog').getByText(rw.ticket.goToRoom('Room 8'))).toBeVisible();
+  await expect(phone.getByRole('alertdialog').getByText(rw.ticket.goToRoom('Icyumba 8'))).toBeVisible();
   await expect(tv.getByTestId('now-calling')).toHaveText('21');
   await expect(tv.locator('body')).not.toContainText('Aline');
   await phone.getByRole('button', { name: rw.ticket.imGoing }).click();
@@ -112,7 +112,7 @@ test('visit 21: desk check-in -> triage -> Room 8 -> lab -> results ready -> bac
   await expect(processing).toHaveCount(0);
 
   // 5. Back to the SAME room, ahead of new patients; the doctor sees "Returning with results".
-  await expect(phone.getByTestId('assigned-room')).toHaveText(rw.ticket.yourRoom('Room 8'));
+  await expect(phone.getByTestId('assigned-room')).toHaveText(rw.ticket.yourRoom('Icyumba 8'));
   await expect(phone.getByText(rw.ticket.returningText)).toBeVisible();
   const first = doctor.getByTestId('waiting-row').first();
   await expect(first).toContainText('21');

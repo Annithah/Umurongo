@@ -205,15 +205,16 @@ export interface ReadyCheckEntry {
 /**
  * Items the Ready Check expects. ID and insurance card always; the referral letter only once the
  * journey has a referral to another facility (a patient starting at a health centre has none).
+ * A patient who said they have no insurance needs no insurance card.
  */
-export function requiredReadyCheckItems(opts: { hasReferral?: boolean } = {}): ReadyCheckItemKind[] {
-  return READY_CHECK_ITEMS.filter((item) => item !== 'REFERRAL_LETTER' || !!opts.hasReferral);
+export function requiredReadyCheckItems(opts: { hasReferral?: boolean; uninsured?: boolean } = {}): ReadyCheckItemKind[] {
+  return READY_CHECK_ITEMS.filter((item) => (item !== 'REFERRAL_LETTER' || !!opts.hasReferral) && (item !== 'INSURANCE_CARD_SHOWN' || !opts.uninsured));
 }
 
 /** COMPLETE when every required item is CONFIRMED. An item never ticked counts as missing. */
 export function readyCheckStatus(
   items: ReadyCheckEntry[],
-  opts: { hasReferral?: boolean } = {},
+  opts: { hasReferral?: boolean; uninsured?: boolean } = {},
 ): { status: 'COMPLETE' | 'INCOMPLETE'; missing: ReadyCheckItemKind[] } {
   const latest = new Map<ReadyCheckItemKind, ReadyCheckResult>();
   for (const entry of items) latest.set(entry.item, entry.result);

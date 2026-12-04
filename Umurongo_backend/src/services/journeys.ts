@@ -195,9 +195,9 @@ export function referralView(r: FullReferral): ReferralView {
   };
 }
 
-export function readyCheckView(j: Pick<FullJourney, 'startHospitalId' | 'readyCheckItems' | 'referrals'>): ReadyCheckView {
+export function readyCheckView(j: Pick<FullJourney, 'startHospitalId' | 'readyCheckItems' | 'referrals' | 'insurance'>): ReadyCheckView {
   const hasReferral = j.referrals.some((r) => r.status !== 'CANCELLED');
-  const { status, missing } = readyCheckStatus(j.readyCheckItems, { hasReferral });
+  const { status, missing } = readyCheckStatus(j.readyCheckItems, { hasReferral, uninsured: j.insurance === 'NONE' });
   return {
     status,
     missing,
@@ -403,7 +403,7 @@ export async function completeVisit(staff: Staff, journeyId: string, reason: str
   if (elsewhere) throw new HttpError(409, `The patient is in line at ${elsewhere.hospital.name}.`);
   if (journey.referrals.some((r) => r.status === 'SENT')) throw new HttpError(409, 'A referral is on its way. The visit continues at the other facility.');
 
-  const waiting = journey.tickets.filter((t) => t.status === 'WAITING' || t.status === 'CHECKED_IN');
+  const waiting = journey.tickets.filter((t) => ['WAITING', 'CHECKED_IN', 'PAUSED', 'MISSED'].includes(t.status));
   for (const t of waiting) {
     await prisma.ticket.update({ where: { id: t.id }, data: { status: 'CANCELLED', finishedAt: now } });
     await audit({ hospitalId: staff.hospitalId, actorId: staff.id, action: 'CANCELLED', ticketId: t.id, reason, detail: { by: 'VISIT_COMPLETED' } });

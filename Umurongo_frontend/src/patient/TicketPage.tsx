@@ -3,7 +3,7 @@
 // is kept on the phone and shown with a notice.
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type { PublicJourneyView } from '@umurongo/shared';
 import { ApiError, api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
@@ -12,7 +12,8 @@ import { Spinner } from '../components/ui';
 import TicketView from './TicketView';
 
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
-const cacheKey = (token: string) => `umurongo.ticket.${token}`;
+// v2: the page shows the live line too. An older saved copy does not have it.
+const cacheKey = (token: string) => `umurongo.ticket.v2.${token}`;
 
 /** Last known ticket, kept on this phone only (number, status, position; never a phone number). */
 function readCache(token: string): { data: PublicJourneyView; at: number } | undefined {
@@ -76,6 +77,7 @@ export default function TicketPage() {
     refetchInterval: 30_000,
   });
   const ticket = query.data;
+  const pause = useMutation({ mutationFn: (r: 'PAUSE' | 'RESUME') => api.requestPause(ticket!.journeyToken, r), onSettled: () => query.refetch() });
 
   useEffect(() => {
     if (query.isSuccess && query.fetchStatus === 'idle' && query.dataUpdatedAt > (cached?.at ?? 0)) writeCache(token, query.data);
@@ -125,7 +127,7 @@ export default function TicketPage() {
   }
   if (!ticket) return <Spinner label={t.ticket.loading} />;
 
-  return <TicketView ticket={ticket} online={online} updatedAt={new Date(query.dataUpdatedAt || Date.now())} onOpenNext={(next) => navigate(`/t/${next}`)} />;
+  return <TicketView ticket={ticket} online={online} updatedAt={new Date(query.dataUpdatedAt || Date.now())} onOpenNext={(next) => navigate(`/t/${next}`)} onPause={(r) => pause.mutate(r)} pauseBusy={pause.isPending} />;
 }
 
 function Centered({ children }: { children: React.ReactNode }) {

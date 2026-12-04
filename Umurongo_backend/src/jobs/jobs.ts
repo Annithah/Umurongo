@@ -6,8 +6,10 @@ import { prisma } from '../db';
 import { processOutbox } from '../sms/outbox';
 import { closeDepartmentDay } from '../services/queue';
 import { audit } from '../services/audit';
+import { expireCheckIns } from '../services/checkin';
+import { missedCalls } from '../services/pause';
 
-export type JobName = 'retention' | 'daily-close' | 'sms-outbox';
+export type JobName = 'retention' | 'daily-close' | 'sms-outbox' | 'missed-calls';
 
 /** Runs fn and records the run (start, end, ok, summary or error). */
 export async function runJob<T extends Prisma.InputJsonValue>(job: JobName, fn: () => Promise<T>, opts: { logIfEmpty?: (r: T) => boolean } = {}) {
@@ -80,9 +82,15 @@ export async function smsOutbox(now = new Date(), hospitalId?: string) {
   return processOutbox(now, 20, hospitalId);
 }
 
+/** Missed calls go back to the end of the line; self check-ins not completed in 30 minutes expire. */
+export async function lineJob(now = new Date(), hospitalId?: string) {
+  return { ...(await missedCalls(now, hospitalId)), ...(await expireCheckIns(now, hospitalId)) };
+}
+
 /** hospitalId limits a run to one hospital (a manual run by that hospital's admin). The scheduler runs all. */
 export const JOBS: Record<JobName, (now?: Date, hospitalId?: string) => Promise<Prisma.InputJsonValue>> = {
   retention,
   'daily-close': dailyClose,
   'sms-outbox': smsOutbox,
+  'missed-calls': lineJob,
 };

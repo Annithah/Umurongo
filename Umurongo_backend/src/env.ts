@@ -17,6 +17,9 @@ const schema = z
     HOST: z.string().default('0.0.0.0'),
     // The USSD short code shown on posters. "*XXX#" until RURA approves one.
     USSD_CODE: z.string().regex(/^\*[0-9X*]{2,10}#$/).default('*XXX#'),
+    // simulate = the /dev/ussd phone only. live = the gateway calls /api/ussd?secret=...
+    USSD_MODE: z.enum(['simulate', 'live']).default('simulate'),
+    USSD_WEBHOOK_SECRET: z.string().min(16).optional(),
     DB_POOL_SIZE: z.coerce.number().int().min(2).max(200).default(20),
     NODE_ENV: z.string().default('development'),
     // Pitch demo helpers (/api/dev/*). Always on outside production.
@@ -52,6 +55,9 @@ const schema = z
       if (e.CORS_ORIGIN.split(',').some((o) => o.trim() === '*' || !/^https:\/\//.test(o.trim()))) {
         ctx.addIssue({ code: 'custom', path: ['CORS_ORIGIN'], message: 'CORS_ORIGIN must list https:// origins (no "*") in production' });
       }
+    }
+    if (e.USSD_MODE === 'live' && !e.USSD_WEBHOOK_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['USSD_WEBHOOK_SECRET'], message: 'USSD_WEBHOOK_SECRET is needed when USSD_MODE=live' });
     }
     if (e.SMS_MODE !== 'live') return;
     if (e.SMS_PROVIDER === 'africastalking' && (!e.AT_USERNAME || !e.AT_API_KEY)) {

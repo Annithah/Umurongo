@@ -55,19 +55,19 @@ const DEPARTMENTS: SeedDept[] = [
     code: 'OPD', kind: 'CONSULTATION', nameEn: 'General consultation', nameRw: 'Isuzumwa rusange', avgMinutes: 12,
     locationEn: 'Ground floor, Wing A', locationRw: 'Hasi, inyubako A',
     requirementsEn: ['Mutuelle de Sante or insurance card', 'Your ID card (indangamuntu)', 'Transfer letter from your health centre', 'Your health booklet (carnet) if you have one', 'The medicines you take now'],
-    requirementsRw: ["Ikarita ya Mituweli cyangwa y'ubwishingizi", 'Indangamuntu yawe', "Urupapuro rwa transfert ruvuye ku kigo nderabuzima", "Agatabo k'ubuzima (carnet) niba ugafite", 'Imiti ufata ubu'],
+    requirementsRw: ["Ikarita ya Mituweli cyangwa y'ubwishingizi", 'Indangamuntu yawe', "Urupapuro rwo koherezwa ruvuye ku kigo nderabuzima", "Agatabo k'ubuzima niba ugafite", 'Imiti ufata ubu'],
   },
   {
     code: 'PED', kind: 'CONSULTATION', nameEn: 'Paediatrics', nameRw: "Ubuvuzi bw'abana", avgMinutes: 15,
     locationEn: 'First floor, Wing B', locationRw: 'Igorofa rya mbere, inyubako B',
     requirementsEn: ["The child's health booklet and vaccination card", "Parent's Mutuelle or insurance card", 'Transfer letter from the health centre'],
-    requirementsRw: ["Agatabo k'ubuzima n'ikarita y'inkingo by'umwana", "Ikarita ya Mituweli y'umubyeyi", "Urupapuro rwa transfert"],
+    requirementsRw: ["Agatabo k'ubuzima n'ikarita y'inkingo by'umwana", "Ikarita ya Mituweli y'umubyeyi", 'Urupapuro rwo koherezwa'],
   },
   {
     code: 'MAT', kind: 'CONSULTATION', nameEn: 'Maternity', nameRw: "Serivisi y'ababyeyi", avgMinutes: 20, closesAt: '24:00', opensAt: '00:00',
     locationEn: 'Maternity block', locationRw: "Inyubako y'ababyeyi",
     requirementsEn: ['Your antenatal care card', 'Mutuelle or insurance card', 'Transfer letter if you have one'],
-    requirementsRw: ["Ikarita yo kwipimisha inda", "Ikarita ya Mituweli cyangwa y'ubwishingizi", 'Urupapuro rwa transfert niba urufite'],
+    requirementsRw: ["Ikarita yo kwipimisha inda", "Ikarita ya Mituweli cyangwa y'ubwishingizi", 'Urupapuro rwo koherezwa niba urufite'],
   },
   {
     code: 'LAB', kind: 'LAB', nameEn: 'Laboratory', nameRw: 'Laboratwari', avgMinutes: 6,
@@ -79,7 +79,7 @@ const DEPARTMENTS: SeedDept[] = [
     code: 'CSH', kind: 'CASHIER', nameEn: 'Cashier', nameRw: 'Kwishyura', avgMinutes: 3,
     locationEn: 'Cashier windows 1 and 2, main hall', locationRw: "Amadirisha 1 na 2, mu cyumba kinini",
     requirementsEn: ['Your insurance card', 'Cash or Mobile Money for your share'],
-    requirementsRw: ["Ikarita y'ubwishingizi", "Amafaranga cyangwa Mobile Money y'umugabane wawe"],
+    requirementsRw: ["Ikarita y'ubwishingizi", "Amafaranga y'uruhare rwawe, mu ntoki cyangwa kuri telefoni"],
   },
   {
     code: 'PHA', kind: 'PHARMACY', nameEn: 'Pharmacy', nameRw: 'Farumasi', avgMinutes: 4,
@@ -88,16 +88,23 @@ const DEPARTMENTS: SeedDept[] = [
     requirementsRw: ['Urupapuro rw\'imiti muganga yanditse', "Inyemezabwishyu y'aho wishyuriye"],
   },
   {
-    code: 'IMG', kind: 'IMAGING', nameEn: 'Imaging (X-ray, ultrasound)', nameRw: 'Radiyo na echographie', avgMinutes: 10, showOnTv: false,
+    code: 'IMG', kind: 'IMAGING', nameEn: 'Imaging (X-ray, ultrasound)', nameRw: "Amafoto y'imbere mu mubiri", avgMinutes: 10, showOnTv: false,
     locationEn: 'Ground floor, Wing C', locationRw: 'Hasi, inyubako C',
     requirementsEn: ['The imaging request from your doctor', 'Earlier X-ray films if you have them'],
-    requirementsRw: ["Urupapuro muganga yaguhaye", 'Amafoto ya radiyo ya mbere niba uyafite'],
+    requirementsRw: ["Urupapuro muganga yaguhaye", 'Amafoto ya mbere niba uyafite'],
   },
   {
     code: 'DEN', kind: 'CONSULTATION', nameEn: 'Dental', nameRw: "Ubuvuzi bw'amenyo", avgMinutes: 15, isOpen: false, showOnTv: false,
     locationEn: 'First floor, Wing A', locationRw: 'Igorofa rya mbere, inyubako A',
     requirementsEn: ['Mutuelle or insurance card', 'Transfer letter'],
-    requirementsRw: ['Ikarita ya Mituweli', 'Urupapuro rwa transfert'],
+    requirementsRw: ['Ikarita ya Mituweli', 'Urupapuro rwo koherezwa'],
+  },
+  {
+    // Reception: self check-ins (QR, USSD) wait here; reception looks at the documents, then triage.
+    code: 'REC', kind: 'RECEPTION', nameEn: 'Reception', nameRw: 'Aho bakirira abarwayi', avgMinutes: 2, showOnTv: false,
+    locationEn: 'Main entrance', locationRw: 'Ku bwinjiriro bukuru',
+    requirementsEn: ['Your ID card (indangamuntu)', 'Your insurance card, if you have one'],
+    requirementsRw: ['Indangamuntu yawe', "Ikarita y'ubwishingizi, niba uyifite"],
   },
 ];
 
@@ -107,14 +114,22 @@ const HC_DEPARTMENTS: SeedDept[] = [
     code: 'OPD', kind: 'CONSULTATION', nameEn: 'General consultation', nameRw: 'Isuzumwa rusange', prefix: 'HC', avgMinutes: 10,
     locationEn: 'Main building, waiting area', locationRw: "Inyubako nkuru, aho bategererereza",
     requirementsEn: ['Mutuelle de Sante or insurance card', 'Your ID card (indangamuntu)', 'Your health booklet (carnet) if you have one'],
-    requirementsRw: ["Ikarita ya Mituweli cyangwa y'ubwishingizi", 'Indangamuntu yawe', "Agatabo k'ubuzima (carnet) niba ugafite"],
+    requirementsRw: ["Ikarita ya Mituweli cyangwa y'ubwishingizi", 'Indangamuntu yawe', "Agatabo k'ubuzima niba ugafite"],
+  },
+  {
+    // Reception: self check-ins (QR, USSD) wait here; reception looks at the documents, then triage.
+    code: 'REC', kind: 'RECEPTION', nameEn: 'Reception', nameRw: 'Aho bakirira abarwayi', avgMinutes: 2, showOnTv: false,
+    locationEn: 'Main entrance', locationRw: 'Ku bwinjiriro bukuru',
+    requirementsEn: ['Your ID card (indangamuntu)', 'Your insurance card, if you have one'],
+    requirementsRw: ['Indangamuntu yawe', "Ikarita y'ubwishingizi, niba uyifite"],
   },
 ];
 
 // Consultation rooms 4, 6 and 8 have doctors who can take patients; Room 3 (off duty) and Room 5
 // (in surgery) show that assignRoom never sends a patient to them.
-const ROOMS: { name: string; dept: string | null; number?: number }[] = [
-  { name: 'Triage room', dept: 'TRI' },
+const ROOMS: { name: string; nameRw?: string; dept: string | null; number?: number }[] = [
+  { name: 'Reception desk 1', nameRw: 'Ameza ya 1 yo kwakira', dept: 'REC' },
+  { name: 'Triage room', nameRw: "Icyumba cy'isuzuma", dept: 'TRI' },
   { name: 'Room 3', dept: 'OPD', number: 3 },
   { name: 'Room 4', dept: 'OPD', number: 4 },
   { name: 'Room 5', dept: 'OPD', number: 5 },
@@ -122,15 +137,16 @@ const ROOMS: { name: string; dept: string | null; number?: number }[] = [
   { name: 'Room 8', dept: 'OPD', number: 8 },
   { name: 'Room 7', dept: 'PED', number: 7 },
   { name: 'Room 9', dept: 'MAT', number: 9 },
-  { name: 'Lab counter 1', dept: 'LAB' },
-  { name: 'Cashier window 1', dept: 'CSH' },
-  { name: 'Pharmacy window 2', dept: 'PHA' },
-  { name: 'Imaging room', dept: 'IMG' },
+  { name: 'Lab counter 1', nameRw: 'Laboratwari 1', dept: 'LAB' },
+  { name: 'Cashier window 1', nameRw: 'Idirishya rya 1', dept: 'CSH' },
+  { name: 'Pharmacy window 2', nameRw: 'Farumasi, idirishya 2', dept: 'PHA' },
+  { name: 'Imaging room', nameRw: "Icyumba cy'amafoto", dept: 'IMG' },
 ];
 
-const HC_ROOMS: { name: string; dept: string | null }[] = [
-  { name: 'Consultation room 1', dept: 'OPD' },
-  { name: 'Consultation room 2', dept: 'OPD' },
+const HC_ROOMS: typeof ROOMS = [
+  { name: 'Reception desk 1', nameRw: 'Ameza ya 1 yo kwakira', dept: 'REC' },
+  { name: 'Consultation room 1', nameRw: 'Icyumba 1', dept: 'OPD' },
+  { name: 'Consultation room 2', nameRw: 'Icyumba 2', dept: 'OPD' },
 ];
 
 type SeedStaff = { key: string; fullName: string; email: string; role: StaffRole; dept: string | null; room: string | null; title: string; status: StaffStatus; backAt?: Date };
@@ -138,7 +154,7 @@ type SeedStaff = { key: string; fullName: string; email: string; role: StaffRole
 /** District Hospital Demo staff. */
 export const STAFF: SeedStaff[] = [
   { key: 'admin', fullName: 'Dr. Jeanne Mukamazimpaka', email: 'admin@dh.demo', role: 'HOSPITAL_ADMIN', dept: null, room: null, title: 'Medical director', status: 'AVAILABLE' },
-  { key: 'mutoni', fullName: 'Josiane Mutoni', email: 'reception@dh.demo', role: 'RECEPTIONIST', dept: null, room: null, title: 'Receptionist', status: 'AVAILABLE' },
+  { key: 'mutoni', fullName: 'Josiane Mutoni', email: 'reception@dh.demo', role: 'RECEPTIONIST', dept: 'REC', room: 'Reception desk 1', title: 'Receptionist', status: 'AVAILABLE' },
   { key: 'triage', fullName: 'Immaculee Uwimana', email: 'triage@dh.demo', role: 'CLINICIAN', dept: 'TRI', room: 'Triage room', title: 'Triage nurse', status: 'AVAILABLE' },
   { key: 'uwase', fullName: 'Dr. Claudine Uwase', email: 'claudine@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 4', title: 'General practitioner', status: 'IN_CONSULTATION' },
   { key: 'habimana', fullName: 'Dr. Eric Habimana', email: 'eric@dh.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Room 6', title: 'General practitioner', status: 'IN_CONSULTATION' },
@@ -155,7 +171,7 @@ export const STAFF: SeedStaff[] = [
 /** Centre de Sante Demo staff. Nurses are CLINICIAN. */
 export const HC_STAFF: SeedStaff[] = [
   { key: 'csAdmin', fullName: 'Beatrice Uwamahoro', email: 'admin@cs.demo', role: 'HOSPITAL_ADMIN', dept: null, room: null, title: 'Head of health centre', status: 'AVAILABLE' },
-  { key: 'csReception', fullName: 'Clarisse Nyirahabimana', email: 'reception@cs.demo', role: 'RECEPTIONIST', dept: null, room: null, title: 'Receptionist', status: 'AVAILABLE' },
+  { key: 'csReception', fullName: 'Clarisse Nyirahabimana', email: 'reception@cs.demo', role: 'RECEPTIONIST', dept: 'REC', room: 'Reception desk 1', title: 'Receptionist', status: 'AVAILABLE' },
   { key: 'csNurse', fullName: 'Jean Paul Hakizimana', email: 'nurse@cs.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Consultation room 1', title: 'Nurse', status: 'IN_CONSULTATION' },
   { key: 'csNurse2', fullName: 'Odette Mukeshimana', email: 'odette@cs.demo', role: 'CLINICIAN', dept: 'OPD', room: 'Consultation room 2', title: 'Nurse', status: 'AVAILABLE' },
 ];
@@ -256,7 +272,7 @@ export async function seedDemo(prisma: PrismaClient, opts: { historyDays?: numbe
   const rooms: Record<Fac, Record<string, string>> = { dh: {}, cs: {} };
   for (const [fac, list] of [['dh', ROOMS], ['cs', HC_ROOMS]] as const) {
     for (const r of list) {
-      rooms[fac][r.name] = (await prisma.room.create({ data: { hospitalId: facilities[fac].id, name: r.name, number: 'number' in r ? (r.number ?? null) : null, departmentId: r.dept ? depts[fac][r.dept].id : null } })).id;
+      rooms[fac][r.name] = (await prisma.room.create({ data: { hospitalId: facilities[fac].id, name: r.name, nameRw: r.nameRw ?? '', number: r.number ?? null, departmentId: r.dept ? depts[fac][r.dept].id : null } })).id;
     }
   }
 

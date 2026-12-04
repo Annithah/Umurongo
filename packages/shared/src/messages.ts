@@ -16,6 +16,10 @@ export const SMS_TEMPLATES = [
   'WAIT_CHANGED',
   'FEEDBACK',
   'DAY_CLOSED',
+  'PAUSED',
+  'RESUMED',
+  'MISSED_END',
+  'MISSED_OUT',
 ] as const;
 export type SmsTemplate = (typeof SMS_TEMPLATES)[number];
 

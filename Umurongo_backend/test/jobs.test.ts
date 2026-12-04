@@ -103,7 +103,7 @@ describeDb('jobs', () => {
       expect(opd?.tickets).toBe(5); // 020-023 and the new walk-in; 018 and 019 are in consultation
       expect(r.closed.find((c) => c.department === 'MAT')).toBeUndefined(); // open 24 hours
       // The health centre closes its own queue too: HC-008 (called) and HC-009 to HC-011 (waiting).
-      expect(r.closed.find((c) => c.hospitalId === HEALTH_CENTRE_ID)?.tickets).toBe(4);
+      expect(r.closed.find((c) => c.hospitalId === HEALTH_CENTRE_ID && c.department === 'OPD')?.tickets).toBe(4);
 
       const t = await prisma.ticket.findUniqueOrThrow({ where: { id: reg.ticket.id } });
       expect(t.status).toBe('CLOSED');

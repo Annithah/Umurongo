@@ -82,7 +82,7 @@ test('walk-in to call: reception, patient phone, doctor and TV stay in step', as
   // 4. The phone shows the full-screen call with the room; the TV shows the number.
   const overlay = phone.getByRole('alertdialog');
   await expect(overlay).toBeVisible();
-  await expect(overlay.getByText(rw.ticket.goToRoom('Room 4'))).toBeVisible();
+  await expect(overlay.getByText(rw.ticket.goToRoom('Icyumba 4'))).toBeVisible();
   await expect(tv.getByTestId('now-calling')).toHaveText('21');
   await expect(tv.getByText('Room 4').first()).toBeVisible();
   // The TV never shows patient names.

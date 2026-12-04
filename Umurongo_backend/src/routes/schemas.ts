@@ -8,7 +8,10 @@ import {
   LANGUAGES,
   PRIORITIES,
   PRIORITY_REASONS,
+  READY_CHECK_ITEMS,
   READY_CHECK_RESULTS,
+  STAFF_MESSAGES,
+  STAFF_MESSAGE_NEEDS,
   REFERRAL_REASONS,
   SMS_FIELD_LIMITS,
   FACILITY_STAFF_ROLES,
@@ -88,6 +91,31 @@ export const startJourneyBody = priorityPair({
   insurance: z.enum(INSURANCE_TYPES).optional(),
 });
 
+// ─── Self check-in, USSD, reception desk and staff messages ─────────────────
+
+export const readyItems = z.array(z.enum(READY_CHECK_ITEMS)).max(READY_CHECK_ITEMS.length).default([]);
+
+/** A QR check-in. Readiness is what the patient says they have: never a number or a photo. */
+export const checkInBody = z
+  .object({
+    arrivalPathway: z.enum(ARRIVAL_PATHWAYS),
+    insurance: z.enum(INSURANCE_TYPES),
+    displayName,
+    phone: phone.optional().default(''),
+    language: language.default('RW'),
+    have: readyItems,
+  })
+  .strict();
+
+export const facilityCodeParam = z.object({ code: z.string().regex(/^\d{2,6}$/, 'Invalid facility number') });
+
+/** Predefined messages only: no free text between staff (privacy). To a department or to a person. */
+export const staffMessageBody = z
+  .object({ kind: z.enum(STAFF_MESSAGES), visitNumber: z.number().int().min(1).max(9999).nullish(), toDepartmentId: id.nullish(), toStaffId: id.nullish() })
+  .strict()
+  .refine((m) => !!m.toDepartmentId !== !!m.toStaffId, { message: 'Choose a department or a person', path: ['toDepartmentId'] })
+  .refine((m) => STAFF_MESSAGE_NEEDS[m.kind] !== 'NUMBER' || !!m.visitNumber, { message: 'Enter the visit number', path: ['visitNumber'] });
+
 export const completeVisitBody = z.object({ reason });
 
 export const roomsQuery = z.object({ departmentId: id.optional() });
@@ -147,6 +175,11 @@ export const departmentBody = z
     sortOrder: z.number().int().min(0).max(999),
     // Consultation: where a patient returning with lab results joins the room's line. Kept when not sent.
     returnPlacement: z.enum(RETURN_PLACEMENTS).optional(),
+    // Pause and missed calls. Kept when not sent.
+    pauseAllowed: z.boolean().optional(),
+    maxPauseMinutes: z.number().int().min(5).max(120).optional(),
+    responseMinutes: z.number().int().min(1).max(60).optional(),
+    maxMisses: z.number().int().min(1).max(5).optional(),
   })
   .refine((d) => d.opensAt === d.closesAt || d.opensAt < d.closesAt || d.closesAt === '24:00', {
     message: 'Closing time must be after opening time',
@@ -155,6 +188,7 @@ export const departmentBody = z
 
 export const roomBody = z.object({
   name: smsText(SMS_FIELD_LIMITS.roomName, 'Room name'),
+  nameRw: z.string().trim().max(SMS_FIELD_LIMITS.roomName).transform(toGsm7).refine(isGsm7, 'Kinyarwanda name: use plain letters').optional(),
   number: z.number().int().min(0).max(9999).nullish(),
   departmentId: id.nullable(),
   active: z.boolean().default(true),

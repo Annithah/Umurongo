@@ -19,6 +19,7 @@ import {
   roomNumberOf,
   roomReason,
   displayNumber,
+  roomLabel,
   pickNextForRoom,
   estimateWaitMinutes,
   formatTicketNumber,
@@ -39,10 +40,11 @@ import { sendTemplate } from '../sms/outbox';
 import { kigaliToday } from '../time';
 import { randomToken } from '../tokens';
 import { audit } from './audit';
+import { notifyHandoff } from './notify';
 import { closeJourneyIfDone, createJourney, mustBeOpen, readyCheckView, touchJourney, updateReadyCheck, type ReadyCheckInput } from './journeys';
 import { avgMinutesOf, hospitalOf, servingInRoom, servingStaffCount, ticketInclude, waitingLine, waitingOrder, type FullTicket } from './views';
 
-type StaffWithRoom = Staff & { room?: { name: string } | null };
+type StaffWithRoom = Staff & { room?: { name: string; nameRw: string } | null };
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -135,7 +137,7 @@ async function sendGetReady(line: FullTicket[], getReadyAhead: number) {
       const ahead = line.indexOf(t);
       if (t.aheadAtJoin <= hospital.getReadyAhead) continue;
       if (!shouldSendGetReady(ahead, already.has(t.id), hospital.getReadyAhead)) continue;
-      await sendTemplate({ hospitalId: t.hospitalId, ticket: t, template: 'GET_READY', vars: { number: displayNumber(t), ahead, dept: t.room?.name ?? deptName(t.department, t.language) } });
+      await sendTemplate({ hospitalId: t.hospitalId, ticket: t, template: 'GET_READY', vars: { number: displayNumber(t), ahead, dept: t.room ? roomLabel(t.room, t.language) : deptName(t.department, t.language) } });
     }
   }
 }
@@ -160,7 +162,8 @@ interface NewTicket {
   returning?: boolean;
   /** Place in line; defaults to the join time (a returning patient gets an earlier one). */
   sortKey?: number;
-  actorId: string;
+  /** Null when the patient did it (self check-in). */
+  actorId: string | null;
   auditAction: string;
   auditDetail?: Record<string, string | number | boolean | null>;
   now?: Date;
@@ -204,6 +207,7 @@ export async function createTicket(input: NewTicket): Promise<FullTicket> {
     detail: { department: input.department.code, visitNumber: input.visitNumber ?? null, room: ticket.room?.name ?? null, priority: input.priority, reason: input.priorityReason, ...input.auditDetail },
   });
   await touchJourney(input.journeyId, now);
+  await notifyHandoff(ticket, input.actorId);
   return ticket;
 }
 
@@ -214,29 +218,38 @@ export async function createTicket(input: NewTicket): Promise<FullTicket> {
  */
 export async function startJourney(
   staff: Staff,
-  input: {
+  input: NewVisit & {
     /** Without one: triage when the facility has an open triage, else the first open consultation. */
     departmentId?: string;
-    displayName: string;
-    phone: string | null;
-    language: Language;
-    priority: Priority;
-    priorityReason: PriorityReason;
     readyCheck?: ReadyCheckInput;
-    /** Administrative route only: never changes the priority above. Insurance TYPE only. */
-    arrivalPathway?: ArrivalPathway;
-    insurance?: InsuranceType | null;
-    checkInChannel?: CheckInChannel;
   },
 ) {
   const department = input.departmentId
     ? await prisma.department.findFirst({ where: { id: input.departmentId, hospitalId: staff.hospitalId } })
     : await entryDepartment(staff.hospitalId);
   if (!department) throw notFound('Department not found');
+  const { readyCheck, ...visit } = input;
+  return startVisit(staff.hospitalId, staff.id, department, visit, readyCheck && Object.keys(readyCheck).length ? (id) => updateReadyCheck(staff, id, readyCheck) : undefined);
+}
+
+export interface NewVisit {
+  displayName: string;
+  phone: string | null;
+  language: Language;
+  priority: Priority;
+  priorityReason: PriorityReason;
+  /** Administrative route only: never changes the priority above. Insurance TYPE only. */
+  arrivalPathway?: ArrivalPathway;
+  insurance?: InsuranceType | null;
+  checkInChannel?: CheckInChannel;
+}
+
+/** A new visit at a facility, from reception (actorId) or from the patient's own phone (actorId null). */
+export async function startVisit(hospitalId: string, actorId: string | null, department: Department, input: NewVisit, checkDocuments?: (journeyId: string) => Promise<{ readyCheck: ReadyCheckView }>) {
   // Checked before the journey exists, so a closed department leaves no empty journey behind.
   if (!department.isOpen) throw new HttpError(409, `${department.nameEn} is closed`);
   const journey = await createJourney({
-    startHospitalId: staff.hospitalId,
+    startHospitalId: hospitalId,
     displayName: input.displayName,
     phone: input.phone,
     language: input.language,
@@ -244,22 +257,25 @@ export async function startJourney(
     insurance: input.insurance,
     checkInChannel: input.checkInChannel,
   });
-  const visitNumber = await nextVisitNumber(staff.hospitalId);
+  const visitNumber = await nextVisitNumber(hospitalId);
   const ticket = await createTicket({
-    ...input,
+    displayName: input.displayName,
+    language: input.language,
+    priority: input.priority,
+    priorityReason: input.priorityReason,
     department,
     journeyId: journey.id,
     channel: 'WALK_IN',
     visitNumber,
-    actorId: staff.id,
+    actorId,
     auditAction: 'REGISTERED',
     auditDetail: { journeyCode: journey.code, pathway: journey.arrivalPathway, insurance: journey.insurance, channel: journey.checkInChannel },
   });
 
-  let readyCheck: ReadyCheckView = readyCheckView({ startHospitalId: journey.startHospitalId, readyCheckItems: [], referrals: [] });
-  if (input.readyCheck && Object.keys(input.readyCheck).length) readyCheck = (await updateReadyCheck(staff, journey.id, input.readyCheck)).readyCheck;
+  let readyCheck: ReadyCheckView = readyCheckView({ ...journey, readyCheckItems: [], referrals: [] });
+  if (checkDocuments) readyCheck = (await checkDocuments(journey.id)).readyCheck;
 
-  const hospital = await hospitalOf(staff.hospitalId);
+  const hospital = await hospitalOf(hospitalId);
   const available = await servingStaffCount(department.id);
   const estimate = estimateWaitMinutes(ticket.aheadAtJoin, avgMinutesOf(department, hospital), available);
   await sendTemplate({
@@ -320,11 +336,12 @@ async function announceCall(t: FullTicket, staff: StaffWithRoom) {
   const room = staff.room?.name;
   if (!room) throw new HttpError(400, 'You have no room assigned. Ask an admin to assign one.');
   const at = new Date();
+  const roomRw = roomLabel(staff.room!, 'RW');
   // The TV and the SMS show the visit number patients know (e.g. 21), never the internal number.
   const number = displayNumber(t);
-  await prisma.callLog.create({ data: { hospitalId: t.hospitalId, ticketNumber: number, room, staffName: staff.fullName, at } });
-  emit.callNew(t.hospitalId, { ticketNumber: number, room, staffName: staff.fullName, at: at.toISOString() });
-  await sendTemplate({ hospitalId: t.hospitalId, ticket: t, template: 'CALLED', vars: { number, room } });
+  await prisma.callLog.create({ data: { hospitalId: t.hospitalId, ticketNumber: number, room, roomRw, staffName: staff.fullName, at } });
+  emit.callNew(t.hospitalId, { ticketNumber: number, room, roomRw, staffName: staff.fullName, at: at.toISOString() });
+  await sendTemplate({ hospitalId: t.hospitalId, ticket: t, template: 'CALLED', vars: { number, room: roomLabel(staff.room!, t.journey.language) } });
 }
 
 /**
@@ -356,7 +373,9 @@ export async function callNext(staff: Staff) {
       const checkedIn = await tx.ticket.findMany({ where: { departmentId, status: 'CHECKED_IN' } });
       const next = pickNextForRoom(checkedIn, staff.id, me.roomId);
       if (!next) throw new HttpError(404, 'No one is waiting');
-      await tx.ticket.update({ where: { id: next.id }, data: { status: 'CALLED', staffId: staff.id, calledAt: new Date() } });
+      // Conditional: staff may be confirming a pause for this patient at the same moment.
+      const claimed = await tx.ticket.updateMany({ where: { id: next.id, status: 'CHECKED_IN' }, data: { status: 'CALLED', staffId: staff.id, calledAt: new Date(), pauseRequest: null, pauseRequestedAt: null } });
+      if (!claimed.count) throw new HttpError(409, 'The line just changed. Please call again.');
       return next.id;
     },
     // Wait longer than Prisma's 2 s default for a connection at a busy moment, rather than fail the click.
@@ -373,7 +392,10 @@ export async function callNext(staff: Staff) {
 
 export async function startTicket(staff: Staff) {
   const t = await mustCurrent(staff, ['CALLED']);
-  const updated = await prisma.ticket.update({ where: { id: t.id }, data: { status: 'IN_CONSULTATION', startedAt: new Date() }, include: ticketInclude });
+  // Conditional: the call may have been marked as missed at this very moment.
+  const claimed = await prisma.ticket.updateMany({ where: { id: t.id, status: 'CALLED', staffId: staff.id }, data: { status: 'IN_CONSULTATION', startedAt: new Date() } });
+  if (!claimed.count) throw new HttpError(409, 'You have no patient in that state right now');
+  const updated = await loadTicket(t.id);
   await audit({ hospitalId: t.hospitalId, actorId: staff.id, action: 'STARTED', ticketId: t.id });
   await touchJourney(t.journeyId);
   await autoStatus(staff, 'IN_CONSULTATION');
@@ -454,9 +476,10 @@ export async function referCurrent(staff: Staff, targetDepartmentId: string) {
  */
 export async function markNoShow(ticketId: string, staff: Staff, now = new Date()) {
   const t = await loadTicketFor(ticketId, staff);
-  if (t.status !== 'CALLED' || !t.calledAt) throw new HttpError(409, 'Only a called ticket can be marked no-show');
+  // A patient who already missed all their calls can be closed straight away.
+  if (t.status !== 'MISSED' && (t.status !== 'CALLED' || !t.calledAt)) throw new HttpError(409, 'Only a called ticket can be marked no-show');
   const hospital = await hospitalOf(t.hospitalId);
-  if (!isPastGrace(t.calledAt, now, hospital.graceMinutes)) {
+  if (t.calledAt && !isPastGrace(t.calledAt, now, hospital.graceMinutes)) {
     throw new HttpError(409, `No-show is possible ${hospital.graceMinutes} minutes after the call`);
   }
   const updated = await prisma.ticket.update({ where: { id: t.id }, data: { status: 'NO_SHOW', finishedAt: now }, include: ticketInclude });
@@ -562,7 +585,7 @@ export async function setStaffStatus(target: Staff, status: StaffStatus, backAt:
  */
 export async function closeDepartmentDay(department: Department, hospital: Hospital, now = new Date(), actorId: string | null = null) {
   const open = await prisma.ticket.findMany({
-    where: { departmentId: department.id, status: { in: ['WAITING', 'CHECKED_IN', 'CALLED'] } },
+    where: { departmentId: department.id, status: { in: ['WAITING', 'CHECKED_IN', 'CALLED', 'PAUSED', 'MISSED'] } },
     include: ticketInclude,
   });
   const opening = nextOpening(department.opensAt, now);
@@ -661,7 +684,7 @@ async function moveToRoom(staff: Staff, current: FullTicket, room: { roomId: str
     now,
   });
   await audit({ hospitalId: staff.hospitalId, actorId: staff.id, action: audited.action, ticketId: child.id, reason: audited.reason, detail: { from: current.number, room: room.name, ...audited.detail } });
-  await sendTemplate({ hospitalId: child.hospitalId, ticket: child, template: 'ROOM_ASSIGNED', vars: { number: displayNumber(child), room: room.name, ahead: child.aheadAtJoin } });
+  await sendTemplate({ hospitalId: child.hospitalId, ticket: child, template: 'ROOM_ASSIGNED', vars: { number: displayNumber(child), room: roomLabel(child.room!, journey.language), ahead: child.aheadAtJoin } });
   await autoStatus(staff, 'AVAILABLE');
   await emitTicket({ ...current, status: 'REFERRED' });
   await emitTicket(child);
@@ -797,7 +820,7 @@ export async function labResultsReady(staff: Staff, ticketId: string, now = new 
   });
   await audit({ hospitalId: t.hospitalId, actorId: staff.id, action: 'RESULTS_READY', ticketId: t.id, detail: { room: room.name, fallback, why: fallback ? `Doctor of the first room not available. ${roomReason(room)}` : null } });
   if (fallback) await audit({ hospitalId: t.hospitalId, actorId: staff.id, action: 'ROOM_ASSIGNED', ticketId: back.id, reason: 'Returning with results: the doctor of the first room is not available', detail: { chosen: room.name, overridden: false } });
-  await sendTemplate({ hospitalId: t.hospitalId, ticket: back, template: 'RESULTS_READY', vars: { number: displayNumber(back), room: room.name } });
+  await sendTemplate({ hospitalId: t.hospitalId, ticket: back, template: 'RESULTS_READY', vars: { number: displayNumber(back), room: roomLabel(back.room!, journey.language) } });
   await emitTicket({ ...t, status: to });
   await emitTicket(back);
   emit.journeyUpdated(journey.token, journey.status);

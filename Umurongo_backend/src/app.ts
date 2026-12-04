@@ -12,6 +12,7 @@ import { staffRoutes } from './routes/staff';
 import { journeyRoutes } from './routes/journeys';
 import { publicRoutes } from './routes/public';
 import { adminRoutes } from './routes/admin';
+import { checkInRoutes } from './routes/checkin';
 import { smsRoutes } from './routes/sms';
 import { devRoutes } from './routes/dev';
 
@@ -53,6 +54,7 @@ export function createApp() {
 
   api.use(authRoutes);
   api.use(publicRoutes);
+  api.use(checkInRoutes);
   api.use(smsRoutes);
   api.use(adminRoutes);
   api.use(journeyRoutes);

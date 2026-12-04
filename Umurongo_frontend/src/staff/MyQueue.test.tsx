@@ -19,7 +19,7 @@ import MyQueue from './MyQueue';
 const entry = (over: Partial<QueueEntry>): QueueEntry => ({
   id: 't1', number: 'TRI-002', visitNumber: 21, displayNumber: '21', status: 'IN_CONSULTATION', priority: 'NORMAL', priorityReason: 'NONE', channel: 'WALK_IN',
   displayName: 'Aline', language: 'RW', departmentId: 'd', departmentCode: 'TRI', sortKey: 1, joinedAt: '2026-12-07T08:00:00Z', calledAt: '2026-12-07T08:01:00Z',
-  startedAt: '2026-12-07T08:02:00Z', staffId: 's', staffName: 'Nurse', roomName: 'Triage room', fromNumber: null, assignedRoomId: null, assignedRoomName: null, returning: false, ...over,
+  startedAt: '2026-12-07T08:02:00Z', staffId: 's', staffName: 'Nurse', roomName: 'Triage room', fromNumber: null, assignedRoomId: null, assignedRoomName: null, returning: false, pauseState: 'NONE', pausedAt: null, missCount: 0, ...over,
 });
 
 const view = (over: Partial<MyQueueView>): MyQueueView => ({

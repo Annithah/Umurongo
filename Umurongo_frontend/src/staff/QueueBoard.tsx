@@ -12,6 +12,7 @@ import { Choices, EmptyState, ErrorState, Printable, Spinner, useToast } from '.
 import { OpenChip, PRIORITY_REASON_LABEL, PriorityChip, StaffStatusChip, TicketStatusChip } from '../components/StatusChip';
 import PrintTicket from '../components/PrintTicket';
 import { ReasonDialog, ReorderDialog } from './ReasonDialog';
+import PauseActions from './PauseActions';
 import NoShowButton from './NoShowButton';
 import { PageHeader, isReception, useAction, useNow } from './common';
 
@@ -139,6 +140,7 @@ function Board({ data, reception, hospitalName }: { data: DepartmentQueue; recep
                     </td>
                     <td className="px-4 py-3">
                       <TicketStatusChip status={t.status} />
+                      {reception && <PauseActions t={t} invalidate={[['queue', d.id]]} />}
                     </td>
                     <td className="px-4 py-3 tabular-nums">{duration(minutesBetween(t.joinedAt, new Date(now)))}</td>
                     {reception && (

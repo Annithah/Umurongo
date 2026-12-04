@@ -9,6 +9,7 @@ import { PageHeader, useAction } from '../common';
 
 const JOBS = [
   { name: 'sms-outbox', label: 'SMS outbox', text: 'Sends queued SMS and retries failures (every 15 seconds). Does nothing in simulation mode.' },
+  { name: 'missed-calls', label: 'Missed calls', text: 'Moves patients who did not answer their call to the end of the line, and ends check-ins that were not completed in 30 minutes (every 20 seconds).' },
   { name: 'daily-close', label: 'Daily close', text: 'At closing time, closes waiting tickets and sends the next opening time (checked every minute).' },
   { name: 'retention', label: 'Data retention', text: 'Removes phone numbers from journeys that closed or expired more than the retention period ago, and from old SMS (every hour).' },
 ];

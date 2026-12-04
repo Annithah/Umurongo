@@ -100,6 +100,10 @@ const toDepartmentAdmin = (d: Prisma.DepartmentGetPayload<object>): DepartmentAd
   showOnTv: d.showOnTv,
   sortOrder: d.sortOrder,
   returnPlacement: d.returnPlacement,
+  pauseAllowed: d.pauseAllowed,
+  maxPauseMinutes: d.maxPauseMinutes,
+  responseMinutes: d.responseMinutes,
+  maxMisses: d.maxMisses,
 });
 
 adminRoutes.get(

@@ -8,6 +8,7 @@ const now = new Date('2026-11-18T08:00:00Z');
 const call = (ticketNumber: string, minutesAgo: number): CallView => ({
   ticketNumber,
   room: 'Room 3',
+  roomRw: 'Icyumba 3',
   staffName: 'Dr. Claudine Uwase',
   at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(),
 });

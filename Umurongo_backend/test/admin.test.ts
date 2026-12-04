@@ -184,7 +184,7 @@ describeDb('admin API', () => {
 
     it('previews every template in both languages within one SMS', async () => {
       const res = await api.get('/api/admin/sms/templates').set(await as('admin'));
-      expect(res.body.templates).toHaveLength(20); // 10 templates x 2 languages
+      expect(res.body.templates).toHaveLength(28); // 14 templates x 2 languages
       for (const t of res.body.templates) {
         expect(t.fits, `${t.template} ${t.language}: ${t.text}`).toBe(true);
         expect(t.text, `${t.template} ${t.language}`).not.toContain('undefined');

@@ -14,10 +14,11 @@ import { invalidateLive } from './services/live-cache';
 //   tv:<hospitalId>  public: calls and staff status for the waiting-room TV
 //   ticket:<token>   public: one patient's ticket, joined with the secret link token
 //   journey:<token>  public: one patient's journey (patient page), joined with the secret journey token
+//   checkin:<token>  public: one self check-in, joined with its secret token
 let io: Server | null = null;
 
 const PUBLIC_ROOM = /^(department|tv):[\w-]{1,64}$/;
-const TICKET_ROOM = /^(ticket|journey):[A-Za-z0-9_-]{22}$/;
+const TICKET_ROOM = /^(ticket|journey|checkin):[A-Za-z0-9_-]{22}$/;
 const HOSPITAL_ROOM = /^hospital:([\w-]{1,64})$/;
 const MAX_ROOMS_PER_SOCKET = 30;
 
@@ -80,6 +81,14 @@ export const emit = {
   /** To the sending facility: the patient you referred has arrived. */
   referralArrived(fromHospitalId: string, referralId: string) {
     io?.to(`hospital:${fromHospitalId}`).emit('referral:arrived', { referralId });
+  },
+  /** A self check-in moved on: reception's desk and the patient's own phone. */
+  checkInUpdated(hospitalId: string, token: string) {
+    io?.to([`hospital:${hospitalId}`, `checkin:${token}`]).emit('checkin:update', {});
+  },
+  /** A new alert for someone at this facility: every staff screen refetches its own alerts. */
+  notificationNew(hospitalId: string, id: string) {
+    io?.to(`hospital:${hospitalId}`).emit('notification:new', { id });
   },
   smsChanged(hospitalId: string) {
     io?.to(`hospital:${hospitalId}`).emit('sms:changed', {});

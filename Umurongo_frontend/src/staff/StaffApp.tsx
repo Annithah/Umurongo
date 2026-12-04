@@ -29,6 +29,7 @@ import { useLiveRefetch, useRooms } from '../lib/socket';
 import { ErrorState, LiveBadge, Spinner } from '../components/ui';
 import { StaffStatusChip } from '../components/StatusChip';
 import { ROLE_LABEL, initials, useMe, useSession } from './common';
+import { AlertsBell } from './Alerts';
 import Login from './Login';
 import Invite from './Invite';
 
@@ -171,6 +172,7 @@ function Shell({ me }: { me: StaffMe }) {
           </div>
           <div className="flex items-center gap-3">
             <LiveBadge />
+            <AlertsBell me={me} />
             <div className="hidden items-center gap-3 border-l border-line pl-3 md:flex">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky font-bold text-navy" aria-hidden>
                 {initials(me.fullName)}

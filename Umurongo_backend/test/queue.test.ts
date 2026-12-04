@@ -48,7 +48,7 @@ describeDb('queue API', () => {
       const called = await api.get(`/api/public/tickets/${token}`).redirects(1);
       expect(called.body).toMatchObject({ status: 'CALLED', room: 'Room 4', staffName: 'Dr. Claudine Uwase', progress: 1 });
       const sms = await prisma.smsMessage.findFirstOrThrow({ where: { ticketId: reg.ticket.id, template: 'CALLED' } });
-      expect(sms.body).toBe('Umurongo: Igihe cyawe kirageze! 21, jya kuri Room 4 ubu.');
+      expect(sms.body).toBe('Umurongo: Igihe cyawe kirageze! 21, jya kuri Icyumba 4 ubu.');
 
       // The TV shows the call with ticket number and room only.
       const tv = await api.get('/api/public/tv/dh-demo');

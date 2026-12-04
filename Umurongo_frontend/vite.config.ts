@@ -35,7 +35,7 @@ export default defineConfig({
         // cached the first time they are opened, so a patient never downloads them on mobile data.
         globPatterns: ['index.html', 'assets/*.{js,css}', 'favicon-64.png', 'logo-320.png'],
         globIgnores: [
-          'assets/{StaffApp,Login,Invite,Reception,QueueBoard,TeamBoard,MyQueue,Analytics,charts,SmsPanel,Departments,Rooms,StaffAccounts,SmsTemplates,Posters,Settings,Jobs,Audit,NoShowButton,ReasonDialog,PrintTicket,common}-*.js',
+          'assets/{StaffApp,Login,Invite,Reception,QueueBoard,TeamBoard,MyQueue,Analytics,charts,SmsPanel,Departments,Rooms,StaffAccounts,SmsTemplates,Posters,Settings,Jobs,Audit,NoShowButton,ReasonDialog,PauseActions,UssdPhone,PrintTicket,common}-*.js',
         ],
         runtimeCaching: [
           {

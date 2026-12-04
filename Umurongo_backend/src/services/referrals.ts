@@ -19,6 +19,7 @@ import { HttpError, notFound } from '../http';
 import { emit } from '../realtime';
 import { sendTemplate } from '../sms/outbox';
 import { audit } from './audit';
+import { notify } from './notify';
 import { checkExpiry, journeyInclude, mustBeOpen, readyCheckView, referralView, touchJourney, visibleJourney } from './journeys';
 import { afterQueueChange, autoStatus, createTicket, deptName, emitTicket, mustCurrentTicket, nextVisitNumber } from './queue';
 import { avgMinutesOf, hospitalOf, servingStaffCount, toReceptionEntry, waitingOrder } from './views';
@@ -90,16 +91,17 @@ export async function referToFacility(
   await autoStatus(staff, 'AVAILABLE');
   await emitTicket({ ...t, status: 'REFERRED' });
   emit.referralNew(toHospital.id, referral.id);
+  await notify({ hospitalId: toHospital.id, kind: 'REFERRAL_SENT', text: `A patient is on the way from ${referral.fromHospital.name} to ${target.nameEn}`, role: 'RECEPTIONIST' });
   await afterQueueChange(t.department);
   return referralView(referral);
 }
 
 /**
- * Reception at the receiving facility marks a referred patient as arrived. Needs a SENT referral
+ * Reception at the receiving facility (or the patient, with their code) marks a referred patient as arrived. Needs a SENT referral
  * to this facility. The referral becomes ARRIVED, the patient joins the referred department's queue
  * (placeReferredPatient, channel REFERRAL), and the sending facility gets referral:arrived.
  */
-export async function arriveJourney(staff: Staff, journeyId: string, now = new Date()): Promise<ArriveResult> {
+export async function arriveJourney(staff: { id: string | null; hospitalId: string }, journeyId: string, now = new Date()): Promise<ArriveResult> {
   const found = await visibleJourney({ id: journeyId }, staff.hospitalId);
   if (!found) throw notFound('Journey not found');
   const pending = found.journey.referrals.filter((r) => r.toHospitalId === staff.hospitalId && r.status === 'SENT').at(-1);
@@ -151,6 +153,7 @@ export async function arriveJourney(staff: Staff, journeyId: string, now = new D
   const estimate = estimateWaitMinutes(ticket.aheadAtJoin, avgMinutesOf(department, hospital), available);
   await emitTicket(ticket);
   emit.referralArrived(pending.fromHospitalId, pending.id);
+  await notify({ hospitalId: pending.fromHospitalId, kind: 'REFERRAL_ARRIVED', text: `A patient you referred has arrived at ${pending.toHospital.name}`, staffId: pending.sentByStaffId });
   await afterQueueChange(department);
   const referral = await prisma.referral.findUniqueOrThrow({ where: { id: pending.id }, include: referralInclude });
   return { referral: referralView(referral), patientUrl: patientUrl(journey.token), ticket: toReceptionEntry(ticket), peopleAhead: ticket.aheadAtJoin, estimateMinutes: estimate };

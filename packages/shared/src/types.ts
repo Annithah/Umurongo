@@ -1,4 +1,5 @@
-import type { ArrivalPathway, InsuranceType, ReturnPlacement, RoomSuggestion } from './visit';
+import type { PauseState } from './pause';
+import type { ArrivalPathway, CheckInChannel, InsuranceType, ReturnPlacement, RoomSuggestion } from './visit';
 
 // Shared enums and API shapes used by both the API and the web app.
 // Enums mirror Umurongo_backend/prisma/schema.prisma. Keep them in sync.
@@ -50,6 +51,10 @@ export const TICKET_STATUSES = [
   // then the results are ready and the patient returns to the room they came from. Status only.
   'RESULTS_PROCESSING',
   'RESULTS_READY',
+  // Left for a short time (staff confirmed): skipped by "Call next", the visit stays open.
+  'PAUSED',
+  // Missed too many calls: out of the line, the visit stays open, reception can re-enter it.
+  'MISSED',
 ] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
@@ -57,7 +62,7 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const ACTIVE_TICKET_STATUSES: TicketStatus[] = ['WAITING', 'CHECKED_IN', 'CALLED', 'IN_CONSULTATION'];
 
 /** Tickets in these states keep the visit open (a lab result still on its way counts). */
-export const OPEN_TICKET_STATUSES: TicketStatus[] = [...ACTIVE_TICKET_STATUSES, 'RESULTS_PROCESSING'];
+export const OPEN_TICKET_STATUSES: TicketStatus[] = [...ACTIVE_TICKET_STATUSES, 'RESULTS_PROCESSING', 'PAUSED', 'MISSED'];
 
 export const LANGUAGES = ['RW', 'EN'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -163,6 +168,11 @@ export interface DepartmentAdmin {
   sortOrder: number;
   /** Consultation: where a patient returning with lab results joins the room's line. */
   returnPlacement: ReturnPlacement;
+  pauseAllowed: boolean;
+  maxPauseMinutes: number;
+  /** A called patient not started within this time missed the call. */
+  responseMinutes: number;
+  maxMisses: number;
 }
 
 export interface RoomView {
@@ -243,6 +253,9 @@ export interface QueueEntry {
   assignedRoomName: string | null;
   /** True when the patient comes back to the same room with lab results. */
   returning: boolean;
+  pauseState: PauseState;
+  pausedAt: string | null;
+  missCount: number;
 }
 
 /** Reception only: adds the phone number (from the journey), the patient link token and the journey code. */
@@ -358,8 +371,17 @@ export interface PublicTicketView {
   room: string | null;
   /** True when the patient goes back to the same room with lab results. */
   returning?: boolean;
+  /** The same room in Kinyarwanda, e.g. "Icyumba 8". */
+  roomRw: string | null;
   staffName: string | null;
   calledAt: string | null;
+  /** The line this patient is in, in call order: visit numbers only. */
+  line: { number: string; me: boolean }[];
+  /** Visit numbers being served in this line now. */
+  nowServing: string[];
+  pause: { state: PauseState; canPause: boolean; maxMinutes: number };
+  /** Calls the patient did not answer. */
+  missCount: number;
   nextTicket: { token: string; number: string; nameEn: string; nameRw: string; locationEn: string; locationRw: string } | null;
   journey: JourneyStep[];
   smsEnabled: boolean;
@@ -483,6 +505,7 @@ export interface PublicJourneyView extends PublicTicketView {
 export interface CallView {
   ticketNumber: string;
   room: string;
+  roomRw: string;
   staffName: string;
   at: string;
 }
@@ -490,7 +513,19 @@ export interface CallView {
 export interface TvView {
   hospital: { id: string; name: string };
   calls: CallView[];
-  departments: { code: string; nameEn: string; nameRw: string; nowServing: string | null; next: string[]; waitingCount: number }[];
+  departments: {
+    code: string;
+    kind: DepartmentKind;
+    nameEn: string;
+    nameRw: string;
+    nowServing: string | null;
+    next: string[];
+    waitingCount: number;
+    /** On the main waiting-room TV. A department display (?dept=) shows its department either way. */
+    showOnTv: boolean;
+    /** Everyone called or being served there now, latest call first. */
+    serving: { number: string; room: string; roomRw: string; calledAt: string }[];
+  }[];
   staff: { id: string; fullName: string; status: StaffStatus; roomName: string | null; departmentCode: string | null }[];
   serverTime: string;
 }
@@ -548,4 +583,101 @@ export interface JobRunView {
   finishedAt: string | null;
   ok: boolean | null;
   summary: string | null;
+}
+
+// ─── Self check-in (QR poster, USSD) ────────────────────────────────────────
+
+export type CheckInStatus = 'MISSING_ITEMS' | 'HELP_REQUESTED' | 'COMPLETED' | 'EXPIRED';
+
+/** GET /public/check-in/:code: the facility behind a poster. */
+export interface CheckInFacilityView {
+  name: string;
+  shortCode: string;
+  open: boolean;
+}
+
+/** The visit a self check-in started (or a referred patient's visit that continues here). */
+export interface CheckInVisit {
+  /** Patient page token. */
+  token: string;
+  number: string;
+  ahead: number;
+  nameEn: string;
+  nameRw: string;
+}
+
+/** The patient's own check-in, by its secret token. */
+export interface CheckInView {
+  token: string;
+  status: CheckInStatus;
+  arrivalPathway: ArrivalPathway;
+  insurance: InsuranceType;
+  missing: ReadyCheckItemKind[];
+  expiresAt: string;
+  visit: CheckInVisit | null;
+}
+
+export interface SelfCheckInRow {
+  id: string;
+  channel: CheckInChannel;
+  displayName: string;
+  status: CheckInStatus;
+  /** Documents the patient said they do not have. Empty: everything is there. */
+  missing: ReadyCheckItemKind[];
+  /** Documents reception has to look at. */
+  items: ReadyCheckItemKind[];
+  createdAt: string;
+  overrideReason: string | null;
+}
+
+export type ReceptionDeskEntry = ReceptionEntry & { checkIn: SelfCheckInRow | null };
+
+/** GET /reception/desk: everything reception has to act on now. */
+export interface ReceptionDeskView {
+  /** The reception line, if this facility has one. */
+  department: { id: string; nameEn: string } | null;
+  /** True when this person has a desk in the reception line and can call. */
+  canCall: boolean;
+  /** Where reception sends the patient next (triage, or the first consultation). */
+  nextDepartment: { id: string; nameEn: string } | null;
+  current: ReceptionDeskEntry | null;
+  waiting: ReceptionDeskEntry[];
+  /** Self check-ins that cannot join yet: a document is missing or the patient asked for help. */
+  blocked: SelfCheckInRow[];
+  /** `late`: away longer than the department allows. They keep their right to come back. */
+  pauses: (ReceptionEntry & { late: boolean })[];
+  missed: ReceptionEntry[];
+}
+
+// ─── Alerts and notifications ───────────────────────────────────────────────
+
+export const NOTIFICATION_KINDS = [
+  'PATIENT_WAITING',
+  'ROOM_ASSIGNED',
+  'PATIENT_SENT',
+  'RESULTS_READY',
+  'REFERRAL_SENT',
+  'REFERRAL_ARRIVED',
+  'CHECK_IN',
+  'HELP_REQUESTED',
+  'PAUSE_REQUESTED',
+  'RESUME_REQUESTED',
+  'CALL_MISSED',
+  'STAFF_MESSAGE',
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export interface NotificationView {
+  id: string;
+  kind: NotificationKind;
+  /** Visit numbers and places only, never a name or a phone number of a patient. */
+  text: string;
+  from: string | null;
+  at: string;
+  read: boolean;
+}
+
+export interface NotificationsView {
+  unread: number;
+  items: NotificationView[];
 }

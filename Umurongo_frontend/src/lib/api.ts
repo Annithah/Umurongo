@@ -3,6 +3,12 @@ import type {
   AnalyticsView,
   ArriveResult,
   ArrivalPathway,
+  CheckInFacilityView,
+  CheckInView,
+  CheckInVisit,
+  NotificationsView,
+  ReceptionDeskView,
+  StaffMessageKind,
   DeskCheckInResult,
   IncomingReferral,
   InsuranceType,
@@ -162,6 +168,16 @@ export interface DeskCheckInInput {
   readyCheck: Partial<Record<ReadyCheckItemKind, ReadyCheckResult>>;
 }
 
+/** Self check-in: types and yes / no answers only. */
+export interface SelfCheckInInput {
+  arrivalPathway: ArrivalPathway;
+  insurance: InsuranceType;
+  displayName: string;
+  phone: string;
+  language: Language;
+  have: ReadyCheckItemKind[];
+}
+
 export interface StaffInput {
   fullName: string;
   email: string;
@@ -192,6 +208,22 @@ export const api = {
   tv: (hospitalId: string) => request<TvView>(`/public/tv/${encodeURIComponent(hospitalId)}`, { auth: false }),
   hospitals: () => request<{ id: string; name: string }[]>('/public/hospitals', { auth: false }),
 
+  // Self check-in (QR poster), pause / resume, USSD simulator
+  checkInFacility: (code: string) => request<CheckInFacilityView>(`/public/check-in/${encodeURIComponent(code)}`, { auth: false }),
+  startCheckIn: (code: string, body: SelfCheckInInput) => request<CheckInView>(`/public/check-in/${encodeURIComponent(code)}`, { method: 'POST', body, auth: false }),
+  arriveByCode: (code: string, journeyCode: string) => request<CheckInVisit>(`/public/check-in/${encodeURIComponent(code)}/referral`, { method: 'POST', body: { journeyCode }, auth: false }),
+  selfCheckIn: (token: string) => request<CheckInView>(`/public/check-ins/${token}`, { auth: false }),
+  checkInReady: (token: string, have: ReadyCheckItemKind[]) => request<CheckInView>(`/public/check-ins/${token}/ready`, { method: 'POST', body: { have }, auth: false }),
+  checkInHelp: (token: string) => request<CheckInView>(`/public/check-ins/${token}/help`, { method: 'POST', auth: false }),
+  requestPause: (journeyToken: string, pause: 'PAUSE' | 'RESUME') => request<{ ok: true }>(`/public/journeys/${journeyToken}/pause`, { method: 'POST', body: { request: pause }, auth: false }),
+  ussdInfo: () => request<{ code: string }>('/ussd/info', { auth: false }),
+  /** The same form post and plain-text answer ("CON ..." / "END ...") a USSD gateway uses. */
+  async ussd(body: { sessionId: string; serviceCode: string; phoneNumber: string; text: string }): Promise<string> {
+    const res = await fetch(`${API_URL}/api/ussd`, { method: 'POST', body: new URLSearchParams(body) });
+    if (!res.ok) throw new ApiError(res.status, 'USSD is not available');
+    return res.text();
+  },
+
   // Auth
   login: (email: string, password: string) => request<LoginResponse>('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
   invite: (token: string) => request<{ fullName: string; email: string; hospitalName: string }>(`/auth/invite/${token}`, { auth: false }),
@@ -215,6 +247,19 @@ export const api = {
   cancel: (id: string, reason: string) => request<ReceptionEntry>(`/tickets/${id}/cancel`, { method: 'POST', body: { reason } }),
   noShow: (id: string) => request<ReceptionEntry>(`/tickets/${id}/no-show`, { method: 'POST' }),
   callAgain: (id: string) => request<{ ok: true }>(`/tickets/${id}/call-again`, { method: 'POST' }),
+
+  // Reception desk: self check-ins, calls, pauses and missed calls
+  desk: () => request<ReceptionDeskView>('/reception/desk'),
+  receptionCall: () => request<ReceptionDeskView>('/reception/call-next', { method: 'POST' }),
+  receptionSend: (items: Partial<Record<ReadyCheckItemKind, ReadyCheckResult>>) => request<ReceptionDeskView>('/reception/send', { method: 'POST', body: items }),
+  overrideCheckIn: (id: string, reason: string) => request<ReceptionDeskView>(`/check-ins/${id}/override`, { method: 'POST', body: { reason } }),
+  answerPause: (ticketId: string, confirm: boolean) => request<QueueEntry>(`/tickets/${ticketId}/pause`, { method: 'POST', body: { confirm } }),
+  reenter: (ticketId: string) => request<QueueEntry>(`/tickets/${ticketId}/reenter`, { method: 'POST' }),
+
+  // Alerts and quick messages
+  notifications: () => request<NotificationsView>('/notifications'),
+  readNotifications: (id?: string) => request<NotificationsView>('/notifications/read', { method: 'POST', body: { id } }),
+  sendStaffMessage: (m: { kind: StaffMessageKind; visitNumber?: number | null; toDepartmentId?: string; toStaffId?: string }) => request<{ text: string }>('/staff-messages', { method: 'POST', body: m }),
 
   // Journeys: desk check-in, code lookup, expected referrals, arrival, Ready Check, visit complete
   checkIn: (body: DeskCheckInInput) => request<DeskCheckInResult>('/journeys', { method: 'POST', body }),

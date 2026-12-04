@@ -25,6 +25,7 @@ import { Choices, EmptyState, ErrorState, Field, Printable, Spinner } from '../c
 import { Chip, OpenChip, PRIORITY_REASON_LABEL } from '../components/StatusChip';
 import PrintTicket from '../components/PrintTicket';
 import { PageHeader, useAction } from './common';
+import ReceptionDesk from './ReceptionDesk';
 import { CodeEntry, ExpectedReferrals } from './JourneyPanel';
 import { INSURANCE_LABEL, PATHWAY_LABEL, READY_ITEM_LABEL } from './labels';
 
@@ -56,6 +57,7 @@ export default function Reception({ me }: { me: StaffMe }) {
       <PageHeader title="Reception desk" subtitle="Check patients in, verify their documents, issue the visit ticket." />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_440px]">
         <div className="space-y-6">
+          <ReceptionDesk />
           {departments.isLoading ? (
             <Spinner />
           ) : departments.isError ? (

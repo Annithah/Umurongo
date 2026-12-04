@@ -61,6 +61,8 @@ const TICKET: Record<TicketStatus, { label: string; tone: Tone }> = {
   CLOSED: { label: 'Closed', tone: 'grey' },
   RESULTS_PROCESSING: { label: 'Results processing', tone: 'navy' },
   RESULTS_READY: { label: 'Results ready', tone: 'green' },
+  PAUSED: { label: 'Paused', tone: 'amber' },
+  MISSED: { label: 'Missed calls', tone: 'red' },
 };
 
 export function TicketStatusChip({ status }: { status: TicketStatus }) {
